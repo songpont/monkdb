@@ -643,18 +643,18 @@ function renderHeat() {
     `คลิกหัวคอลัมน์เพื่อดูเรื่องนั้นบนแผนที่ · คลิกชื่อ${childWord}เพื่อ${data.level === 'province' ? 'ดูโปรไฟล์โรค' : 'เจาะลง'}`;
   const selfP = Object.fromEntries(data.profile.map((p) => [p.icd, p.self]));
   const kids = [...data.children].sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }));
-  // ซ่อนโรคที่ทุกพื้นที่ย่อยถูกตัด (มักเป็นโรคพบน้อยในระดับอำเภอ) — ยังเลือกดูได้จากปุ่มด้านบน
+  // แสดงครบทุกโรคเสมอ — โรคที่ทุกพื้นที่ย่อยถูกตัด (มักเป็นโรคพบน้อยในระดับอำเภอ) แสดงหัวคอลัมน์สีจาง
   const hasData = (c) => kids.some((k) => valOf(k, c) != null);
-  const groups = [['ป่วยร่วมหลายโรค', MULTI_KEYS], ...CODES_BY_GROUP.map(([g, cs]) => [g, cs.filter(hasData)])].filter(([, cs]) => cs.length);
+  const groups = [['ป่วยร่วมหลายโรค', MULTI_KEYS], ...CODES_BY_GROUP];
   const codes = groups.flatMap(([, cs]) => cs);
-  const hidden = CODES_ORDERED.filter((c) => !hasData(c));
-  if (hidden.length) {
-    root.querySelector('#dHeatSub').textContent += ` · ซ่อน ${hidden.length} โรคที่ทุก${childWord}มีข้อมูลน้อยเกินไป: ` +
-      hidden.map((c) => PREV.disease_names[c]).join(', ');
+  const empty = codes.filter((c) => !hasData(c));
+  if (empty.length) {
+    root.querySelector('#dHeatSub').textContent += ` · ${empty.length} รายการ (หัวคอลัมน์สีจาง) มีข้อมูลน้อยเกินไปในทุก${childWord} ` +
+      `ดูค่าได้ที่ระดับ${data.self.name}ในแถวแรก`;
   }
   const groupHead = `<tr><th class="dh-corner"></th>${groups.map(([g, cs]) => `<th class="dh-group" colspan="${cs.length}">${esc(g)}</th>`).join('')}</tr>`;
   const codeHead = `<tr><th class="dh-corner">${esc(childWord)}</th>${codes.map((c) =>
-    `<th class="dh-code${c === state.metric ? ' active' : ''}${c in MULTI_LABEL ? ' multi' : ''}" data-icd="${esc(c)}" title="${esc(metricLabel(c))}"><span>${esc(shortMetric(c))}</span></th>`).join('')}</tr>`;
+    `<th class="dh-code${c === state.metric ? ' active' : ''}${c in MULTI_LABEL ? ' multi' : ''}${hasData(c) ? '' : ' empty'}" data-icd="${esc(c)}" title="${esc(metricLabel(c))}${hasData(c) ? '' : ` — ข้อมูลน้อยเกินไปในทุก${esc(childWord)}`}"><span>${esc(shortMetric(c))}</span></th>`).join('')}</tr>`;
   const refRow = `<tr class="dh-ref"><th class="dh-name">${esc(data.self.name)}</th>${codes.map((c) =>
     `<td class="${c === state.metric ? 'active' : ''}">${valOf(data.self, c, selfP) == null ? '—' : isP100k() ? fmtNum(valOf(data.self, c, selfP)) : fmtPct(valOf(data.self, c, selfP))}</td>`).join('')}</tr>`;
   const body = kids.map((k) => `<tr${k.id === state.focus ? ' class="focus"' : ''}>

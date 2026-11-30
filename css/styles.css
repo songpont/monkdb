@@ -1545,3 +1545,4 @@ td.drill-na { color: var(--ink-soft); font-weight: 400; }
   font-size: .8rem; font-weight: 700; border-radius: 999px; padding: .3rem .4rem .3rem .8rem; }
 .drill-other-chip button { font: inherit; line-height: 1; border: 0; border-radius: 50%; width: 1.3rem; height: 1.3rem; cursor: pointer;
   background: var(--parchment); color: var(--maroon-800); }
+.dh-code.empty { opacity: .45; }
