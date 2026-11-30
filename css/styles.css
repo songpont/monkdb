@@ -1531,3 +1531,4 @@ table.drill-heat { border-collapse: separate; border-spacing: 0; font-size: .7re
 .drill-heat td.dh-supp { background: repeating-linear-gradient(45deg, #F1ECE2 0 3px, #D9D0C0 3px 4.5px); }
 .drill-heatlegend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .7rem; color: var(--ink-soft); margin-top: .6rem; }
 .drill-heatlegend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: .3rem; vertical-align: middle; }
+.drill-heat.p100k td { min-width: 50px; font-size: .64rem; }

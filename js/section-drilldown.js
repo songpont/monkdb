@@ -6,26 +6,35 @@ import { colorFor } from './utils.js';
 import { DATA as PREV, MAP } from './data/data-prevalence.js';
 import { loadDrill, loadProvinces } from './api.js';
 
-const DEFAULTS = { view: 'sangha', level: 'national', id: 'TH', year: '2568', status: 'all', age: 'all', metric: 'm2', focus: '' };
+const DEFAULTS = { view: 'sangha', level: 'national', id: 'TH', year: '2568', status: 'all', age: 'all', metric: 'm2', focus: '', unit: 'pct' };
 const YEARS = ['2568', '2567'];
 const STATUS_LABEL = { all: 'ทั้งหมด', monk: 'พระภิกษุ', novice: 'สามเณร' };
 const AGE_LABEL = { all: 'ทุกช่วงอายุ', '<20': 'ต่ำกว่า 20 ปี', '20-39': '20–39 ปี', '40-59': '40–59 ปี', '60+': '60 ปีขึ้นไป' };
 const MULTI_LABEL = { m2: 'ป่วยร่วม ≥2 โรค', m3: 'ป่วยร่วม ≥3 โรค', m4: 'ป่วยร่วม ≥4 โรค', m5: 'ป่วยร่วม ≥5 โรค' };
 const LEVEL_CHILD = { national: null, sangha: 'จังหวัด', region: 'จังหวัด', province: 'อำเภอ' };
-const SMALL_N = 50;
+const SMALL_N = 50; // ตัวหารน้อยกว่านี้ ค่าแกว่งมาก → แสดงคำเตือน
 const GROUP_ORDER = ['เมตาบอลิก/หัวใจ', 'ไต/ทางเดินปัสสาวะ', 'ทางเดินหายใจ', 'มะเร็ง', 'จิตเวช/สารเสพติด', 'โรคติดต่อ', 'อื่นๆ'];
 const CODES_BY_GROUP = GROUP_ORDER.map((g) => [g, Object.keys(PREV.disease_names).filter((c) => PREV.disease_group[c] === g)]);
 const CODES_ORDERED = CODES_BY_GROUP.flatMap(([, cs]) => cs);
 const QUICK_METRICS = ['m2', 'I10', 'E11', 'E78', 'N18'];
-const shortMetric = (m) => MULTI_LABEL[m] || PREV.disease_names[m] || m; // ตัวหารน้อยกว่านี้ % แกว่งมาก → แสดงคำเตือน
+const shortMetric = (m) => MULTI_LABEL[m] || PREV.disease_names[m] || m;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtN = (n) => n == null ? '—' : Number(n).toLocaleString('th-TH');
-const fmtPct = (v) => v == null ? '—' : `${v.toFixed(v < 1 ? 2 : 1)}%`;
+// หน่วย: pct = ร้อยละ · p100k = ต่อแสนรูป (ตัวหาร = พระสงฆ์ที่พบประวัติใน สปสช. ไม่ใช่ประชากรทั่วไป)
+const isP100k = () => state.unit === 'p100k';
+const unitWord = () => isP100k() ? 'ต่อแสนรูป' : '%';
+const fmtNum = (v) => v == null ? '—' : isP100k()
+  ? Math.round(v * 1000).toLocaleString('th-TH')
+  : v.toFixed(v < 1 ? 2 : 1);
+const fmtPct = (v) => v == null ? '—' : isP100k() ? `${fmtNum(v)} ต่อแสน` : `${fmtNum(v)}%`;
+const fmtSigned = (d) => d == null ? '—' : `${d >= 0 ? '+' : '−'}${isP100k()
+  ? Math.round(Math.abs(d) * 1000).toLocaleString('th-TH') : Math.abs(d).toFixed(1)}`;
+const diffUnit = () => isP100k() ? 'ต่อแสน' : 'จุด';
 const metricLabel = (m) => MULTI_LABEL[m] || `${PREV.disease_names[m] || m} (${m})`;
 const ratio = (a, b) => (a == null || b == null || !b) ? null : a / b;
 const fmtRatio = (r) => r == null ? '—' : `×${r.toFixed(2)}`;
-const fmtDiff = (a, b) => (a == null || b == null) ? '—' : `${a - b >= 0 ? '+' : '−'}${Math.abs(a - b).toFixed(1)}`;
+const fmtDiff = (a, b) => (a == null || b == null) ? '—' : fmtSigned(a - b);
 
 let state = { ...DEFAULTS };
 let provs = null;         // [{province, region_id, sangha_id, …}]
@@ -46,6 +55,7 @@ function readState() {
   if (!(s.status in STATUS_LABEL)) s.status = 'all';
   if (!(s.age in AGE_LABEL)) s.age = 'all';
   if (!(s.metric in MULTI_LABEL || s.metric in PREV.disease_names)) s.metric = DEFAULTS.metric;
+  if (!['pct', 'p100k'].includes(s.unit)) s.unit = DEFAULTS.unit;
   if (s.level === 'province') s.status = 'all'; else s.focus = '';
   return s;
 }
@@ -137,6 +147,13 @@ function shell() {
       <div class="drill-step-n">2</div>
       <div class="drill-step-body">
         <div class="drill-step-t">เลือกเรื่องที่ต้องการดู</div>
+        <div class="drill-field">
+          <span class="drill-field-l">หน่วย</span>
+          <div class="drill-seg" id="dUnit">
+            <button data-unit="pct">ร้อยละ <small>%</small></button>
+            <button data-unit="p100k">ต่อแสนรูป <small>×100,000</small></button>
+          </div>
+        </div>
         <div class="drill-quick" id="dQuick">
           ${QUICK_METRICS.map((m) => `<button class="metric-chip" data-metric="${esc(m)}">${esc(shortMetric(m))}</button>`).join('')}
           <label class="drill-field drill-field-inline"><span class="drill-field-l">หรือโรคอื่น</span>
@@ -228,7 +245,8 @@ function shell() {
       · ระดับอำเภอไม่แยกสถานะ (พระภิกษุ/สามเณร) และไม่แสดงมรณภาพ · ถ้าจังหวัดใดมีอำเภอถูกตัดเพียงอำเภอเดียว จะตัดอำเภอที่เล็กที่สุดเพิ่มอีก 1 อำเภอ
       เพื่อไม่ให้คำนวณย้อนกลับจากยอดจังหวัดได้ · ช่องที่ถูกตัดแสดงเป็นลายขีดและข้อความ "ข้อมูลน้อยเกินไป"</div>
     <div class="caveat-note"><b>การอ่านค่า:</b> ค่าของระดับบนคำนวณจากข้อมูลเต็มก่อนตัด จึงไม่เท่ากับผลรวมของพื้นที่ย่อย
-      · % คิดจากพระสงฆ์ที่พบประวัติในระบบบริการ สปสช. · พื้นที่ที่ตัวหารน้อยกว่า ${SMALL_N} รูป (มีเครื่องหมาย ⚠) ค่า % แกว่งได้มาก ควรอ่านด้วยความระมัดระวัง</div>
+      · % และ "ต่อแสนรูป" คิดจากพระสงฆ์ที่พบประวัติในระบบบริการ สปสช. (ไม่ใช่ประชากรทั่วไปในพื้นที่) และเป็นการวินิจฉัยสะสม ไม่ใช่อุบัติการณ์รายปี
+      · ต่อแสนรูป = ร้อยละ × 1,000 · พื้นที่ที่ตัวหารน้อยกว่า ${SMALL_N} รูป (มีเครื่องหมาย ⚠) ค่าแกว่งได้มาก ควรอ่านด้วยความระมัดระวัง</div>
   </div>
 </section>`;
 }
@@ -271,6 +289,14 @@ function bindControls() {
     if (e.target.value) root.querySelector('#dProfTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   root.querySelectorAll('#dQuick [data-metric]').forEach((b) => b.addEventListener('click', () => go({ metric: b.dataset.metric })));
+  // เปลี่ยนหน่วยไม่ต้องโหลดข้อมูลใหม่ — แค่วาดใหม่
+  root.querySelectorAll('#dUnit [data-unit]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.unit === state.unit) return;
+    state = { ...state, unit: b.dataset.unit };
+    writeState(false);
+    syncControls();
+    if (data) renderAll();
+  }));
   root.querySelector('#dMetric').addEventListener('change', (e) => go({ metric: e.target.value }));
   root.querySelector('#dYear').addEventListener('change', (e) => go({ year: e.target.value }));
   root.querySelector('#dStatus').addEventListener('change', (e) => go({ status: e.target.value }));
@@ -282,6 +308,7 @@ function bindControls() {
 /* ตั้งค่าช่องเลือกให้ตรงกับ state (เรียกก่อนโหลดข้อมูล ให้หน้าตอบสนองทันที) */
 function syncControls() {
   root.querySelectorAll('#dView [data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
+  root.querySelectorAll('#dUnit [data-unit]').forEach((b) => b.classList.toggle('active', b.dataset.unit === state.unit));
 
   const g = currentGroup();
   const gSel = root.querySelector('#dGroup');
@@ -333,7 +360,7 @@ function renderSticky() {
   const el = root.querySelector('#dSticky');
   const focus = state.focus ? data.children.find((c) => c.id === state.focus) : null;
   const path = data.crumbs.map((c) => c.name).concat(focus ? [`อำเภอ${focus.name}`] : []);
-  const filt = [`พ.ศ. ${data.year}`, state.status !== 'all' ? STATUS_LABEL[state.status] : '', state.age !== 'all' ? AGE_LABEL[state.age] : '']
+  const filt = [`พ.ศ. ${data.year}`, isP100k() ? 'ต่อแสนรูป' : '', state.status !== 'all' ? STATUS_LABEL[state.status] : '', state.age !== 'all' ? AGE_LABEL[state.age] : '']
     .filter(Boolean).join(' · ');
   el.innerHTML = `<span class="ds-l">กำลังดู</span>
     <span class="ds-path">${path.map(esc).join(' › ')}</span>
@@ -364,6 +391,10 @@ async function load() {
   root.querySelector('#drill').classList.remove('drill-loading');
   data = d;
   syncControls();
+  renderAll();
+}
+
+function renderAll() {
   renderSticky();
   renderCrumbs();
   renderKpi();
@@ -409,9 +440,9 @@ function renderKpi() {
   const filt = [state.status !== 'all' ? STATUS_LABEL[state.status] : '', state.age !== 'all' ? AGE_LABEL[state.age] : ''].filter(Boolean).join(' · ');
   root.querySelector('#dKpi').innerHTML =
     box(fmtN(s.n), `พระสงฆ์ (รูป)${filt ? ` · ${esc(filt)}` : ''}`, `${esc(s.name)} · พ.ศ. ${data.year}`) +
-    box(hisoPct == null ? '—' : `${hisoPct.toFixed(1)}%`, 'พบประวัติในระบบ สปสช.', `${fmtN(s.n_hiso)} รูป (ตัวหารของ %)`) +
+    box(hisoPct == null ? '—' : `${hisoPct.toFixed(1)}%`, 'พบประวัติในระบบ สปสช.', `${fmtN(s.n_hiso)} รูป (ตัวหารของอัตรา)`) +
     box(s.value == null ? '—' : fmtPct(s.value), esc(metricLabel(state.metric)),
-      data.prev_year ? `พ.ศ. ${data.prev_year}: ${fmtPct(s.value_prev)} (${fmtDiff(s.value, s.value_prev)} จุด)` : '') +
+      data.prev_year ? `พ.ศ. ${data.prev_year}: ${fmtPct(s.value_prev)} (${fmtDiff(s.value, s.value_prev)} ${diffUnit()})` : '') +
     box(p ? fmtRatio(r) : '—', p ? `เทียบ${esc(p.name)}` : 'ระดับบนสุด',
       p ? `${esc(p.name)}: ${fmtPct(p.value)}` : 'ทั้งประเทศ');
 }
@@ -608,7 +639,7 @@ function renderHeat() {
   const childWord = LEVEL_CHILD[data.level] || (state.view === 'sangha' ? 'ภาคสงฆ์' : 'เขตสุขภาพ');
   root.querySelector('#dHeatTitle').textContent = `30 โรค ราย${childWord} — ${data.self.name}`;
   root.querySelector('#dHeatSub').textContent =
-    `ตัวเลข = % ที่พบโรค · สี = เทียบกับค่าของ${data.self.name}ในโรคเดียวกัน · ` +
+    `ตัวเลข = ${isP100k() ? 'จำนวนที่พบโรคต่อแสนรูป' : '% ที่พบโรค'} · สี = เทียบกับค่าของ${data.self.name}ในโรคเดียวกัน · ` +
     `คลิกหัวคอลัมน์เพื่อดูโรคนั้นบนแผนที่ · คลิกชื่อ${childWord}เพื่อ${data.level === 'province' ? 'ดูโปรไฟล์โรค' : 'เจาะลง'}`;
   const selfP = Object.fromEntries(data.profile.map((p) => [p.icd, p.self]));
   const kids = [...data.children].sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }));
@@ -633,9 +664,10 @@ function renderHeat() {
       const act = c === state.metric ? ' active' : '';
       if (v == null) return `<td class="dh-supp${act}" title="${esc(k.name)} · ${esc(PREV.disease_names[c])}: ข้อมูลน้อยเกินไป"></td>`;
       const r = ratio(v, selfP[c]);
-      return `<td class="${act.trim()}" style="${heatBg(r)}" title="${esc(k.name)} · ${esc(PREV.disease_names[c])}: ${fmtPct(v)} (${fmtRatio(r)} เทียบ${esc(data.self.name)})">${v < 10 ? v.toFixed(1) : Math.round(v)}</td>`;
+      return `<td class="${act.trim()}" style="${heatBg(r)}" title="${esc(k.name)} · ${esc(PREV.disease_names[c])}: ${fmtPct(v)} (${fmtRatio(r)} เทียบ${esc(data.self.name)})">${isP100k() ? fmtNum(v) : v < 10 ? v.toFixed(1) : Math.round(v)}</td>`;
     }).join('')}</tr>`).join('');
   const t = root.querySelector('#dHeat');
+  t.classList.toggle('p100k', isP100k());
   t.innerHTML = `<thead>${groupHead}${codeHead}</thead><tbody>${refRow}${body}</tbody>`;
   t.querySelectorAll('th.dh-code').forEach((th) => th.addEventListener('click', () => {
     go({ metric: th.dataset.icd });
@@ -649,10 +681,10 @@ const COLS = [
   { key: 'name', label: () => LEVEL_CHILD[data.level] || (state.view === 'sangha' ? 'ภาคสงฆ์' : 'เขตสุขภาพ'), num: false },
   { key: 'n', label: () => 'พระสงฆ์ (รูป)', num: true, fmt: fmtN },
   { key: 'den', label: () => 'ตัวหาร (สปสช.)', num: true, fmt: fmtN },
-  { key: 'value', label: () => `${metricLabel(state.metric)} %`, num: true, fmt: fmtPct },
+  { key: 'value', label: () => `${metricLabel(state.metric)} (${unitWord()})`, num: true, fmt: fmtNum },
   { key: 'ratio', label: () => `เทียบ${data.self.name}`, num: true, fmt: fmtRatio },
-  { key: 'value_prev', label: () => `พ.ศ. ${data.prev_year ?? '—'} %`, num: true, fmt: fmtPct },
-  { key: 'diff', label: () => 'เปลี่ยน (จุด %)', num: true, fmt: (v) => v == null ? '—' : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}` }
+  { key: 'value_prev', label: () => `พ.ศ. ${data.prev_year ?? '—'} (${unitWord()})`, num: true, fmt: fmtNum },
+  { key: 'diff', label: () => isP100k() ? 'เปลี่ยน (ต่อแสนรูป)' : 'เปลี่ยน (จุด %)', num: true, fmt: fmtSigned }
 ];
 function tableRows() {
   return data.children.map((c) => ({
@@ -689,12 +721,13 @@ function renderTable() {
 function downloadCsv() {
   if (!data) return;
   const cell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const meta = [`# ${data.self.name} · ${metricLabel(state.metric)} · พ.ศ. ${data.year} · สถานะ ${STATUS_LABEL[state.status]} · ${AGE_LABEL[state.age]}`,
+  const meta = [`# ${data.self.name} · ${metricLabel(state.metric)} (${unitWord()}) · พ.ศ. ${data.year} · สถานะ ${STATUS_LABEL[state.status]} · ${AGE_LABEL[state.age]}`,
     '# ตัวเลขปัดเป็นพหุคูณของ 5; ช่องว่าง = ข้อมูลน้อยเกินไป (ถูกตัดเพื่อป้องกันการระบุตัวบุคคล)'];
   const lines = [COLS.map((c) => cell(c.label())).join(',')];
   for (const r of tableRows()) {
-    lines.push([r.name, r.n, r.den, r.value, r.ratio == null ? '' : r.ratio.toFixed(3), r.value_prev,
-      r.diff == null ? '' : r.diff.toFixed(2)].map(cell).join(','));
+    const u = (v, dp) => v == null ? '' : isP100k() ? Math.round(v * 1000) : v.toFixed(dp);
+    lines.push([r.name, r.n, r.den, u(r.value, 2), r.ratio == null ? '' : r.ratio.toFixed(3), u(r.value_prev, 2),
+      u(r.diff, 2)].map(cell).join(','));
   }
   const blob = new Blob(['﻿' + meta.join('\n') + '\n' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
