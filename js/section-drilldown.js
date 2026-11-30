@@ -94,6 +94,7 @@ export async function render(container) {
   const navH = document.querySelector('nav')?.offsetHeight || 0;
   root.querySelector('#dSticky').style.top = `${navH}px`;
   root.querySelector('#dPanel').style.scrollMarginTop = `${navH + 12}px`;
+  root.querySelector('#dMetricBar').style.scrollMarginTop = `${navH + 70}px`;
   load();
 
   const onHash = () => {
@@ -177,6 +178,13 @@ function shell() {
   <div class="stat-strip" id="dKpi"></div>
 
   <div class="card">
+    <div class="drill-metricbar" id="dMetricBar">
+      <span class="drill-field-l">แสดงบนแผนที่และกราฟ</span>
+      <div class="drill-seg" id="dMulti">
+        ${MULTI_KEYS.map((k) => `<button data-metric="${k}">${MULTI_LABEL[k].replace('ป่วยร่วม ', '')}</button>`).join('')}
+      </div>
+      <span class="drill-metric-other" id="dOther"></span>
+    </div>
     <h3 class="drill-h3" id="dChildTitle"></h3>
     <div class="drill-layout">
       <div>
@@ -286,12 +294,18 @@ function bindControls() {
   root.querySelector('#dAge').addEventListener('change', (e) => go({ age: e.target.value }));
   root.querySelector('#dReset').addEventListener('click', () => go({ year: DEFAULTS.year, status: 'all', age: 'all' }));
   root.querySelector('#dCsv').addEventListener('click', downloadCsv);
+  root.querySelectorAll('#dMulti [data-metric]').forEach((b) => b.addEventListener('click', () => go({ metric: b.dataset.metric })));
+  root.querySelector('#dOther').addEventListener('click', (e) => { if (e.target.closest('button')) go({ metric: DEFAULTS.metric }); });
 }
 
 /* ตั้งค่าช่องเลือกให้ตรงกับ state (เรียกก่อนโหลดข้อมูล ให้หน้าตอบสนองทันที) */
 function syncControls() {
   root.querySelectorAll('#dView [data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
   root.querySelectorAll('#dUnit [data-unit]').forEach((b) => b.classList.toggle('active', b.dataset.unit === state.unit));
+  root.querySelectorAll('#dMulti [data-metric]').forEach((b) => b.classList.toggle('active', b.dataset.metric === state.metric));
+  // ถ้ากำลังดูโรคเฉพาะ (เลือกจาก heatmap/โปรไฟล์) แสดงชิปพร้อมปุ่มกลับไปป่วยร่วม
+  root.querySelector('#dOther').innerHTML = state.metric in MULTI_LABEL ? ''
+    : `<span class="drill-other-chip">${esc(metricLabel(state.metric))}<button title="กลับไปดูป่วยร่วม ≥2 โรค" aria-label="ล้างโรคที่เลือก">×</button></span>`;
 
   const g = currentGroup();
   const gSel = root.querySelector('#dGroup');
@@ -343,11 +357,11 @@ function renderSticky() {
     .filter(Boolean).join(' · ');
   el.innerHTML = `<span class="ds-l">กำลังดู</span>
     <span class="ds-path">${path.map(esc).join(' › ')}</span>
-    <span class="ds-metric">${esc(metricLabel(state.metric))}</span>
+    <button class="ds-metric" id="dStickyMetric" title="เปลี่ยนตัวชี้วัด">${esc(metricLabel(state.metric))} ▾</button>
     <span class="ds-filt">${esc(filt)}</span>
-    ${state.metric !== DEFAULTS.metric ? `<button class="ds-edit ds-reset" id="dBack">× กลับภาพรวม (${esc(MULTI_LABEL[DEFAULTS.metric])})</button>` : ''}
     <button class="ds-edit" id="dEdit">เปลี่ยนพื้นที่ ▴</button>`;
-  el.querySelector('#dBack')?.addEventListener('click', () => go({ metric: DEFAULTS.metric }));
+  el.querySelector('#dStickyMetric').addEventListener('click', () =>
+    root.querySelector('#dMetricBar').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   el.querySelector('#dEdit').addEventListener('click', () =>
     root.querySelector('#dPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }));
 }
@@ -608,7 +622,7 @@ function renderProfile() {
     (ref ? `<p class="drill-sub">แท่ง = ${esc(me)} · เส้นตั้ง = ${esc(ref.name)} · ×1.20 ขึ้นไปเป็นสีแดง, ×0.80 ลงมาเป็นสีเขียว · คลิกรายการเพื่อดูเรื่องนั้นบนแผนที่ด้านบน</p>` : '');
   root.querySelectorAll('#dProfile [data-icd]').forEach((b) => b.addEventListener('click', () => {
     go({ metric: b.dataset.icd });
-    root.querySelector('#dChildTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    root.querySelector('#dMetricBar').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
   root.querySelector('#dUnfocus')?.addEventListener('click', () => go({ focus: '' }));
 }
@@ -657,7 +671,7 @@ function renderHeat() {
   t.innerHTML = `<thead>${groupHead}${codeHead}</thead><tbody>${refRow}${body}</tbody>`;
   t.querySelectorAll('th.dh-code').forEach((th) => th.addEventListener('click', () => {
     go({ metric: th.dataset.icd });
-    root.querySelector('#dChildTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    root.querySelector('#dMetricBar').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
   t.querySelectorAll('th.dh-name[data-id]').forEach((th) => th.addEventListener('click', () => onChild(th.dataset.id)));
 }

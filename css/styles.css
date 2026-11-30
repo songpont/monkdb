@@ -1496,7 +1496,8 @@ tr.drill-supp td { color: var(--ink-soft); font-style: italic; }
 .drill-sticky:empty { display: none; }
 .ds-l { font-size: .7rem; color: var(--saffron-300); text-transform: uppercase; letter-spacing: .04em; }
 .ds-path { font-family: 'Noto Serif Thai', serif; font-weight: 700; }
-.ds-metric { background: var(--saffron-500); color: var(--maroon-950); font-weight: 700; border-radius: 999px; padding: .1rem .65rem; }
+.ds-metric { font: inherit; background: var(--saffron-500); color: var(--maroon-950); font-weight: 700; border: 0; border-radius: 999px; padding: .1rem .65rem; cursor: pointer; }
+.ds-metric:hover { background: var(--saffron-300); }
 .ds-filt { color: var(--saffron-100); opacity: .85; }
 .ds-edit { font: inherit; font-size: .76rem; font-weight: 700; background: none; border: 1px solid var(--saffron-300);
   color: var(--saffron-100); border-radius: 999px; padding: .2rem .7rem; cursor: pointer; }
@@ -1534,8 +1535,13 @@ table.drill-heat { border-collapse: separate; border-spacing: 0; font-size: .7re
 .drill-field-unit { flex: 0 0 auto !important; }
 .dh-code.multi { color: var(--maroon-800); }
 td.drill-na { color: var(--ink-soft); font-weight: 400; }
-.ds-edit:first-of-type { margin-left: auto; }
-.ds-reset { border-color: var(--saffron-500); color: var(--saffron-300); }
+.ds-edit { margin-left: auto; }
 .drill-layout.no-map { grid-template-columns: 1fr; }
 .drill-layout.no-map > div:first-child { display: none; }
 .drill-layout.no-map .drill-bar-row { grid-template-columns: 200px 1fr 90px; }
+.drill-metricbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin-bottom: .9rem;
+  padding-bottom: .8rem; border-bottom: 1px dashed var(--parchment-deep); }
+.drill-other-chip { display: inline-flex; align-items: center; gap: .4rem; background: var(--maroon-800); color: var(--parchment);
+  font-size: .8rem; font-weight: 700; border-radius: 999px; padding: .3rem .4rem .3rem .8rem; }
+.drill-other-chip button { font: inherit; line-height: 1; border: 0; border-radius: 50%; width: 1.3rem; height: 1.3rem; cursor: pointer;
+  background: var(--parchment); color: var(--maroon-800); }
