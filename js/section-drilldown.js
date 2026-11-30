@@ -16,8 +16,11 @@ const SMALL_N = 50; // ตัวหารน้อยกว่านี้ ค�
 const GROUP_ORDER = ['เมตาบอลิก/หัวใจ', 'ไต/ทางเดินปัสสาวะ', 'ทางเดินหายใจ', 'มะเร็ง', 'จิตเวช/สารเสพติด', 'โรคติดต่อ', 'อื่นๆ'];
 const CODES_BY_GROUP = GROUP_ORDER.map((g) => [g, Object.keys(PREV.disease_names).filter((c) => PREV.disease_group[c] === g)]);
 const CODES_ORDERED = CODES_BY_GROUP.flatMap(([, cs]) => cs);
-const QUICK_METRICS = ['m2', 'I10', 'E11', 'E78', 'N18'];
+const MULTI_KEYS = Object.keys(MULTI_LABEL);
 const shortMetric = (m) => MULTI_LABEL[m] || PREV.disease_names[m] || m;
+// ค่าของตัวชี้วัด key ในพื้นที่ a: ป่วยร่วมจาก a.multi, โรคจาก a.profile (พื้นที่ย่อย) หรือ profileMap (พื้นที่หลัก)
+const valOf = (a, key, profileMap) => key in MULTI_LABEL ? (a?.multi?.[key] ?? null)
+  : profileMap ? (profileMap[key] ?? null) : (a?.profile?.[key] ?? null);
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtN = (n) => n == null ? '—' : Number(n).toLocaleString('th-TH');
@@ -146,31 +149,13 @@ function shell() {
     <div class="drill-step">
       <div class="drill-step-n">2</div>
       <div class="drill-step-body">
-        <div class="drill-step-t">เลือกเรื่องที่ต้องการดู</div>
-        <div class="drill-field">
-          <span class="drill-field-l">หน่วย</span>
-          <div class="drill-seg" id="dUnit">
-            <button data-unit="pct">ร้อยละ <small>%</small></button>
-            <button data-unit="p100k">ต่อแสนรูป <small>×100,000</small></button>
-          </div>
-        </div>
-        <div class="drill-quick" id="dQuick">
-          ${QUICK_METRICS.map((m) => `<button class="metric-chip" data-metric="${esc(m)}">${esc(shortMetric(m))}</button>`).join('')}
-          <label class="drill-field drill-field-inline"><span class="drill-field-l">หรือโรคอื่น</span>
-            <select id="dMetric">
-              <optgroup label="ป่วยร่วมหลายโรค">${Object.entries(MULTI_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</optgroup>
-              ${CODES_BY_GROUP.map(([g, cs]) => `<optgroup label="${esc(g)}">${cs.map((c) => `<option value="${esc(c)}">${esc(PREV.disease_names[c])}</option>`).join('')}</optgroup>`).join('')}
-            </select>
-          </label>
-        </div>
-      </div>
-    </div>
-
-    <div class="drill-step">
-      <div class="drill-step-n">3</div>
-      <div class="drill-step-body">
         <div class="drill-step-t">ตัวกรองเพิ่มเติม <span class="drill-opt">(ไม่บังคับ)</span></div>
         <div class="drill-cascade">
+          <div class="drill-field drill-field-unit"><span class="drill-field-l">หน่วย</span>
+            <div class="drill-seg" id="dUnit">
+              <button data-unit="pct">ร้อยละ <small>%</small></button>
+              <button data-unit="p100k">ต่อแสนรูป</button>
+            </div></div>
           <label class="drill-field"><span class="drill-field-l">ปี</span>
             <select id="dYear">${YEARS.map((y) => `<option value="${y}">พ.ศ. ${y}</option>`).join('')}</select></label>
           <label class="drill-field"><span class="drill-field-l">สถานะ</span>
@@ -288,7 +273,6 @@ function bindControls() {
     go({ focus: e.target.value });
     if (e.target.value) root.querySelector('#dProfTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
-  root.querySelectorAll('#dQuick [data-metric]').forEach((b) => b.addEventListener('click', () => go({ metric: b.dataset.metric })));
   // เปลี่ยนหน่วยไม่ต้องโหลดข้อมูลใหม่ — แค่วาดใหม่
   root.querySelectorAll('#dUnit [data-unit]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.unit === state.unit) return;
@@ -297,7 +281,6 @@ function bindControls() {
     syncControls();
     if (data) renderAll();
   }));
-  root.querySelector('#dMetric').addEventListener('change', (e) => go({ metric: e.target.value }));
   root.querySelector('#dYear').addEventListener('change', (e) => go({ year: e.target.value }));
   root.querySelector('#dStatus').addEventListener('change', (e) => go({ status: e.target.value }));
   root.querySelector('#dAge').addEventListener('change', (e) => go({ age: e.target.value }));
@@ -339,10 +322,6 @@ function syncControls() {
     aSel.disabled = true;
   }
 
-  root.querySelectorAll('#dQuick [data-metric]').forEach((b) => b.classList.toggle('active', b.dataset.metric === state.metric));
-  const mSel = root.querySelector('#dMetric');
-  mSel.value = state.metric;
-  mSel.classList.toggle('active', !QUICK_METRICS.includes(state.metric));
 
   root.querySelector('#dYear').value = state.year;
   const sSel = root.querySelector('#dStatus');
@@ -366,7 +345,9 @@ function renderSticky() {
     <span class="ds-path">${path.map(esc).join(' › ')}</span>
     <span class="ds-metric">${esc(metricLabel(state.metric))}</span>
     <span class="ds-filt">${esc(filt)}</span>
-    <button class="ds-edit" id="dEdit">เปลี่ยน ▴</button>`;
+    ${state.metric !== DEFAULTS.metric ? `<button class="ds-edit ds-reset" id="dBack">× กลับภาพรวม (${esc(MULTI_LABEL[DEFAULTS.metric])})</button>` : ''}
+    <button class="ds-edit" id="dEdit">เปลี่ยนพื้นที่ ▴</button>`;
+  el.querySelector('#dBack')?.addEventListener('click', () => go({ metric: DEFAULTS.metric }));
   el.querySelector('#dEdit').addEventListener('click', () =>
     root.querySelector('#dPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }));
 }
@@ -592,34 +573,44 @@ function renderRank() {
 function renderProfile() {
   const focus = state.focus ? data.children.find((c) => c.id === state.focus) : null;
   // ถ้าเลือกอำเภอ: อำเภอนั้น vs จังหวัด · ไม่เลือก: พื้นที่นี้ vs ระดับบน
-  const me = focus ? focus.name : data.self.name;
+  const meArea = focus || data.self;
+  const me = meArea.name;
   const ref = focus ? data.self : data.parent;
-  const rowsRaw = focus
-    ? data.profile.map((p) => ({ icd: p.icd, self: focus.profile[p.icd] ?? null, parent: p.self }))
-    : data.profile;
+  const selfProf = Object.fromEntries(data.profile.map((p) => [p.icd, p.self]));
+  const parProf = Object.fromEntries(data.profile.map((p) => [p.icd, p.parent]));
+  const mine = (k) => focus ? valOf(focus, k) : valOf(data.self, k, selfProf);
+  const theirs = (k) => focus ? valOf(data.self, k, selfProf) : valOf(data.parent, k, parProf);
+
   root.querySelector('#dProfTitle').innerHTML = (ref
-    ? `โรคที่เด่นใน${focus ? 'อำเภอ' : ''}${esc(me)} เทียบกับ${esc(ref.name)}`
-    : `ความชุก 30 โรค — ${esc(me)}`) +
+    ? `ภาพรวมสุขภาพของ${focus ? 'อำเภอ' : ''}${esc(me)} เทียบกับ${esc(ref.name)}`
+    : `ภาพรวมสุขภาพ — ${esc(me)}`) +
     (focus ? ` <button class="drill-link drill-unfocus" id="dUnfocus">× กลับไปดูทั้งจังหวัด</button>` : '');
-  const rows = [...rowsRaw].sort((a, b) => (b.self ?? -1) - (a.self ?? -1));
-  const max = Math.max(...rows.map((r) => Math.max(r.self ?? 0, r.parent ?? 0)), 0.01);
+
+  const multiRows = MULTI_KEYS.map((k) => ({ key: k, label: MULTI_LABEL[k], code: '', self: mine(k), parent: theirs(k) }));
+  const disRows = CODES_ORDERED.map((c) => ({ key: c, label: PREV.disease_names[c], code: c, self: mine(c), parent: theirs(c) }))
+    .sort((a, b) => (b.self ?? -1) - (a.self ?? -1));
+  const block = (rows) => {
+    const max = Math.max(...rows.map((r) => Math.max(r.self ?? 0, r.parent ?? 0)), 0.01);
+    return `<div class="drill-prof">` + rows.map((r) => {
+      const rt = ratio(r.self, r.parent);
+      const cls = rt == null ? '' : rt >= 1.2 ? 'hi' : rt <= 0.8 ? 'lo' : '';
+      return `<button class="drill-prof-row${r.key === state.metric ? ' active' : ''}" data-icd="${esc(r.key)}">
+        <span class="dp-name">${esc(r.label)}${r.code ? ` <span class="drill-n">${esc(r.code)}</span>` : ''}</span>
+        <span class="dp-track">
+          ${r.self != null ? `<span class="dp-fill" style="width:${(r.self / max) * 100}%"></span>` : ''}
+          ${r.parent != null ? `<span class="dp-ref" style="left:${(r.parent / max) * 100}%"></span>` : ''}
+        </span>
+        <span class="dp-val">${r.self == null ? 'ข้อมูลน้อยเกินไป' : fmtPct(r.self)}</span>
+        ${ref ? `<span class="dp-ratio ${cls}">${fmtRatio(rt)}</span>` : ''}
+      </button>`;
+    }).join('') + `</div>`;
+  };
   const small = focus && focus.n_hiso != null && focus.n_hiso < SMALL_N;
   root.querySelector('#dProfile').innerHTML =
-    (focus ? `<p class="drill-sub">อำเภอ${esc(focus.name)}: พระสงฆ์ ${fmtN(focus.n)} รูป · พบใน สปสช. ${fmtN(focus.n_hiso)} รูป${small ? ' · ⚠ ตัวหารน้อย ค่าแกว่งได้มาก' : ''} · โรคที่พบน้อยกว่า 10 รูปแสดงเป็น "ข้อมูลน้อยเกินไป"</p>` : '') +
-    `<div class="drill-prof">` + rows.map((r) => {
-    const rt = ratio(r.self, r.parent);
-    const cls = rt == null ? '' : rt >= 1.2 ? 'hi' : rt <= 0.8 ? 'lo' : '';
-    return `<button class="drill-prof-row${r.icd === state.metric ? ' active' : ''}" data-icd="${esc(r.icd)}">
-      <span class="dp-name">${esc(PREV.disease_names[r.icd] || r.icd)} <span class="drill-n">${esc(r.icd)}</span></span>
-      <span class="dp-track">
-        ${r.self != null ? `<span class="dp-fill" style="width:${(r.self / max) * 100}%"></span>` : ''}
-        ${r.parent != null ? `<span class="dp-ref" style="left:${(r.parent / max) * 100}%"></span>` : ''}
-      </span>
-      <span class="dp-val">${r.self == null ? 'ข้อมูลน้อยเกินไป' : fmtPct(r.self)}</span>
-      ${ref ? `<span class="dp-ratio ${cls}">${fmtRatio(rt)}</span>` : ''}
-    </button>`;
-  }).join('') + `</div>` +
-  (ref ? `<p class="drill-sub">แท่ง = ${esc(me)} · เส้นตั้ง = ${esc(ref.name)} · ×1.20 ขึ้นไปเป็นสีแดง, ×0.80 ลงมาเป็นสีเขียว · คลิกชื่อโรคเพื่อเปลี่ยนตัวชี้วัดด้านบน</p>` : '');
+    (focus ? `<p class="drill-sub">อำเภอ${esc(focus.name)}: พระสงฆ์ ${fmtN(focus.n)} รูป · พบใน สปสช. ${fmtN(focus.n_hiso)} รูป${small ? ' · ⚠ ตัวหารน้อย ค่าแกว่งได้มาก' : ''} · ค่าที่พบน้อยกว่า 10 รูปแสดงเป็น "ข้อมูลน้อยเกินไป"</p>` : '') +
+    `<h4 class="drill-h4">ป่วยร่วมหลายโรค</h4>${block(multiRows)}` +
+    `<h4 class="drill-h4">30 โรค <span class="drill-n">เรียงจากพบมากไปน้อย</span></h4>${block(disRows)}` +
+    (ref ? `<p class="drill-sub">แท่ง = ${esc(me)} · เส้นตั้ง = ${esc(ref.name)} · ×1.20 ขึ้นไปเป็นสีแดง, ×0.80 ลงมาเป็นสีเขียว · คลิกรายการเพื่อดูเรื่องนั้นบนแผนที่ด้านบน</p>` : '');
   root.querySelectorAll('#dProfile [data-icd]').forEach((b) => b.addEventListener('click', () => {
     go({ metric: b.dataset.icd });
     root.querySelector('#dChildTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -637,15 +628,15 @@ function heatBg(r) {
 }
 function renderHeat() {
   const childWord = LEVEL_CHILD[data.level] || (state.view === 'sangha' ? 'ภาคสงฆ์' : 'เขตสุขภาพ');
-  root.querySelector('#dHeatTitle').textContent = `30 โรค ราย${childWord} — ${data.self.name}`;
+  root.querySelector('#dHeatTitle').textContent = `ป่วยร่วมและ 30 โรค ราย${childWord} — ${data.self.name}`;
   root.querySelector('#dHeatSub').textContent =
-    `ตัวเลข = ${isP100k() ? 'จำนวนที่พบโรคต่อแสนรูป' : '% ที่พบโรค'} · สี = เทียบกับค่าของ${data.self.name}ในโรคเดียวกัน · ` +
-    `คลิกหัวคอลัมน์เพื่อดูโรคนั้นบนแผนที่ · คลิกชื่อ${childWord}เพื่อ${data.level === 'province' ? 'ดูโปรไฟล์โรค' : 'เจาะลง'}`;
+    `ตัวเลข = ${isP100k() ? 'จำนวนต่อแสนรูป' : '% ที่พบ'} · สี = เทียบกับค่าของ${data.self.name}ในเรื่องเดียวกัน · ` +
+    `คลิกหัวคอลัมน์เพื่อดูเรื่องนั้นบนแผนที่ · คลิกชื่อ${childWord}เพื่อ${data.level === 'province' ? 'ดูโปรไฟล์โรค' : 'เจาะลง'}`;
   const selfP = Object.fromEntries(data.profile.map((p) => [p.icd, p.self]));
   const kids = [...data.children].sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }));
   // ซ่อนโรคที่ทุกพื้นที่ย่อยถูกตัด (มักเป็นโรคพบน้อยในระดับอำเภอ) — ยังเลือกดูได้จากปุ่มด้านบน
-  const hasData = (c) => kids.some((k) => k.profile[c] != null);
-  const groups = CODES_BY_GROUP.map(([g, cs]) => [g, cs.filter(hasData)]).filter(([, cs]) => cs.length);
+  const hasData = (c) => kids.some((k) => valOf(k, c) != null);
+  const groups = [['ป่วยร่วมหลายโรค', MULTI_KEYS], ...CODES_BY_GROUP.map(([g, cs]) => [g, cs.filter(hasData)])].filter(([, cs]) => cs.length);
   const codes = groups.flatMap(([, cs]) => cs);
   const hidden = CODES_ORDERED.filter((c) => !hasData(c));
   if (hidden.length) {
@@ -654,17 +645,17 @@ function renderHeat() {
   }
   const groupHead = `<tr><th class="dh-corner"></th>${groups.map(([g, cs]) => `<th class="dh-group" colspan="${cs.length}">${esc(g)}</th>`).join('')}</tr>`;
   const codeHead = `<tr><th class="dh-corner">${esc(childWord)}</th>${codes.map((c) =>
-    `<th class="dh-code${c === state.metric ? ' active' : ''}" data-icd="${esc(c)}" title="${esc(PREV.disease_names[c])} (${esc(c)})"><span>${esc(PREV.disease_names[c])}</span></th>`).join('')}</tr>`;
+    `<th class="dh-code${c === state.metric ? ' active' : ''}${c in MULTI_LABEL ? ' multi' : ''}" data-icd="${esc(c)}" title="${esc(metricLabel(c))}"><span>${esc(shortMetric(c))}</span></th>`).join('')}</tr>`;
   const refRow = `<tr class="dh-ref"><th class="dh-name">${esc(data.self.name)}</th>${codes.map((c) =>
-    `<td class="${c === state.metric ? 'active' : ''}">${selfP[c] == null ? '—' : fmtPct(selfP[c])}</td>`).join('')}</tr>`;
+    `<td class="${c === state.metric ? 'active' : ''}">${valOf(data.self, c, selfP) == null ? '—' : isP100k() ? fmtNum(valOf(data.self, c, selfP)) : fmtPct(valOf(data.self, c, selfP))}</td>`).join('')}</tr>`;
   const body = kids.map((k) => `<tr${k.id === state.focus ? ' class="focus"' : ''}>
     <th class="dh-name" data-id="${esc(k.id)}">${esc(k.name)}${k.n_hiso != null && k.n_hiso < SMALL_N ? ' ⚠' : ''}</th>
     ${codes.map((c) => {
-      const v = k.profile[c];
+      const v = valOf(k, c);
       const act = c === state.metric ? ' active' : '';
-      if (v == null) return `<td class="dh-supp${act}" title="${esc(k.name)} · ${esc(PREV.disease_names[c])}: ข้อมูลน้อยเกินไป"></td>`;
-      const r = ratio(v, selfP[c]);
-      return `<td class="${act.trim()}" style="${heatBg(r)}" title="${esc(k.name)} · ${esc(PREV.disease_names[c])}: ${fmtPct(v)} (${fmtRatio(r)} เทียบ${esc(data.self.name)})">${isP100k() ? fmtNum(v) : v < 10 ? v.toFixed(1) : Math.round(v)}</td>`;
+      if (v == null) return `<td class="dh-supp${act}" title="${esc(k.name)} · ${esc(shortMetric(c))}: ข้อมูลน้อยเกินไป"></td>`;
+      const r = ratio(v, valOf(data.self, c, selfP));
+      return `<td class="${act.trim()}" style="${heatBg(r)}" title="${esc(k.name)} · ${esc(shortMetric(c))}: ${fmtPct(v)} (${fmtRatio(r)} เทียบ${esc(data.self.name)})">${isP100k() ? fmtNum(v) : v < 10 ? v.toFixed(1) : Math.round(v)}</td>`;
     }).join('')}</tr>`).join('');
   const t = root.querySelector('#dHeat');
   t.classList.toggle('p100k', isP100k());
@@ -677,24 +668,36 @@ function renderHeat() {
 }
 
 /* ---------- table ---------- */
-const COLS = [
-  { key: 'name', label: () => LEVEL_CHILD[data.level] || (state.view === 'sangha' ? 'ภาคสงฆ์' : 'เขตสุขภาพ'), num: false },
-  { key: 'n', label: () => 'พระสงฆ์ (รูป)', num: true, fmt: fmtN },
-  { key: 'den', label: () => 'ตัวหาร (สปสช.)', num: true, fmt: fmtN },
-  { key: 'value', label: () => `${metricLabel(state.metric)} (${unitWord()})`, num: true, fmt: fmtNum },
-  { key: 'ratio', label: () => `เทียบ${data.self.name}`, num: true, fmt: fmtRatio },
-  { key: 'value_prev', label: () => `พ.ศ. ${data.prev_year ?? '—'} (${unitWord()})`, num: true, fmt: fmtNum },
-  { key: 'diff', label: () => isP100k() ? 'เปลี่ยน (ต่อแสนรูป)' : 'เปลี่ยน (จุด %)', num: true, fmt: fmtSigned }
-];
+// คอลัมน์: ป่วยร่วม ≥2..≥5 เสมอ (ภาพรวม) + เรื่องที่แสดงบนแผนที่ (เทียบระดับบน / ปีก่อน)
+function tableCols() {
+  const m = state.metric, ms = shortMetric(m);
+  const u = unitWord();
+  const cols = [
+    { key: 'name', label: LEVEL_CHILD[data.level] || (state.view === 'sangha' ? 'ภาคสงฆ์' : 'เขตสุขภาพ'), num: false },
+    { key: 'n', label: 'พระสงฆ์ (รูป)', num: true, fmt: fmtN, csv: (v) => v },
+    { key: 'n_hiso', label: 'ตัวหาร (สปสช.)', num: true, fmt: fmtN, csv: (v) => v },
+    ...MULTI_KEYS.map((k) => ({ key: k, label: `${MULTI_LABEL[k]} (${u})`, num: true, fmt: fmtNum, rate: true }))
+  ];
+  if (!(m in MULTI_LABEL)) cols.push({ key: 'value', label: `${ms} (${u})`, num: true, fmt: fmtNum, rate: true });
+  cols.push(
+    { key: 'ratio', label: `${ms}: เทียบ${data.self.name}`, num: true, fmt: fmtRatio, csv: (v) => v == null ? '' : v.toFixed(3) },
+    { key: 'value_prev', label: `${ms}: พ.ศ. ${data.prev_year ?? '—'} (${u})`, num: true, fmt: fmtNum, rate: true },
+    { key: 'diff', label: `${ms}: เปลี่ยน (${isP100k() ? 'ต่อแสนรูป' : 'จุด %'})`, num: true, fmt: fmtSigned, rate: true }
+  );
+  return cols;
+}
 function tableRows() {
   return data.children.map((c) => ({
     ...c,
+    ...Object.fromEntries(MULTI_KEYS.map((k) => [k, c.multi?.[k] ?? null])),
     ratio: ratio(c.value, data.self.value),
     diff: c.value != null && c.value_prev != null ? c.value - c.value_prev : null
   }));
 }
 function renderTable() {
-  root.querySelector('#dTableTitle').textContent = `ตารางราย${COLS[0].label()} — ${data.self.name}`;
+  const COLS = tableCols();
+  if (!COLS.some((c) => c.key === sortKey)) { sortKey = state.metric in MULTI_LABEL ? state.metric : 'value'; sortDir = -1; }
+  root.querySelector('#dTableTitle').textContent = `ตารางราย${COLS[0].label} — ${data.self.name}`;
   const rows = tableRows().sort((a, b) => {
     const x = a[sortKey], y = b[sortKey];
     if (x == null && y == null) return 0;
@@ -702,10 +705,10 @@ function renderTable() {
     if (y == null) return -1;
     return (typeof x === 'string' ? x.localeCompare(y, 'th') : x - y) * sortDir;
   });
-  const head = `<thead><tr>${COLS.map((c) => `<th class="drill-th${c.num ? ' num' : ''}" data-k="${c.key}">${esc(c.label())}${sortKey === c.key ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>`;
-  const body = rows.map((r) => `<tr class="drill-tr${r.value == null ? ' drill-supp' : ''}${r.id === state.focus ? ' focus' : ''}" data-id="${esc(r.id)}">${COLS.map((c) => {
-    if (c.key === 'name') return `<td>${esc(r.name)}${r.den != null && r.den < SMALL_N ? ' ⚠' : ''}</td>`;
-    if (c.key === 'value' && r.value == null) return `<td class="num">ข้อมูลน้อยเกินไป</td>`;
+  const head = `<thead><tr>${COLS.map((c) => `<th class="drill-th${c.num ? ' num' : ''}" data-k="${c.key}">${esc(c.label)}${sortKey === c.key ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>`;
+  const body = rows.map((r) => `<tr class="drill-tr${r.n_hiso == null ? ' drill-supp' : ''}${r.id === state.focus ? ' focus' : ''}" data-id="${esc(r.id)}">${COLS.map((c) => {
+    if (c.key === 'name') return `<td>${esc(r.name)}${r.n_hiso != null && r.n_hiso < SMALL_N ? ' ⚠' : ''}</td>`;
+    if (c.rate && r[c.key] == null && c.key !== 'diff' && c.key !== 'value_prev') return `<td class="num drill-na" title="ข้อมูลน้อยเกินไป">·</td>`;
     return `<td class="num">${c.fmt(r[c.key])}</td>`;
   }).join('')}</tr>`).join('');
   const t = root.querySelector('#dTable');
@@ -721,13 +724,13 @@ function renderTable() {
 function downloadCsv() {
   if (!data) return;
   const cell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const meta = [`# ${data.self.name} · ${metricLabel(state.metric)} (${unitWord()}) · พ.ศ. ${data.year} · สถานะ ${STATUS_LABEL[state.status]} · ${AGE_LABEL[state.age]}`,
+  const meta = [`# ${data.self.name} · หน่วย ${unitWord()} · พ.ศ. ${data.year} · สถานะ ${STATUS_LABEL[state.status]} · ${AGE_LABEL[state.age]}`,
     '# ตัวเลขปัดเป็นพหุคูณของ 5; ช่องว่าง = ข้อมูลน้อยเกินไป (ถูกตัดเพื่อป้องกันการระบุตัวบุคคล)'];
-  const lines = [COLS.map((c) => cell(c.label())).join(',')];
+  const COLS = tableCols();
+  const u = (v) => v == null ? '' : isP100k() ? Math.round(v * 1000) : v.toFixed(2);
+  const lines = [COLS.map((c) => cell(c.label)).join(',')];
   for (const r of tableRows()) {
-    const u = (v, dp) => v == null ? '' : isP100k() ? Math.round(v * 1000) : v.toFixed(dp);
-    lines.push([r.name, r.n, r.den, u(r.value, 2), r.ratio == null ? '' : r.ratio.toFixed(3), u(r.value_prev, 2),
-      u(r.diff, 2)].map(cell).join(','));
+    lines.push(COLS.map((c) => cell(c.key === 'name' ? r.name : c.rate ? u(r[c.key]) : c.csv(r[c.key]))).join(','));
   }
   const blob = new Blob(['﻿' + meta.join('\n') + '\n' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');

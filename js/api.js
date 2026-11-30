@@ -143,7 +143,7 @@ export async function loadPriorityMortality(staticSets, year = 2568) {
 export async function loadDrill(params) {
   if (!(await apiAvailable())) throw new Error('api down');
   // v = รุ่นของรูปแบบ response — เปลี่ยนเมื่อ API เพิ่มฟิลด์ เพื่อไม่ใช้ response เก่าที่เบราว์เซอร์แคชไว้ (max-age 1 ชม.)
-  const q = new URLSearchParams({ ...params, v: '2' });
+  const q = new URLSearchParams({ ...params, v: '3' });
   const d = await getJSON(`/api/drill?${q}`);
   for (const c of d.children || []) c.profile ??= {};
   return d;

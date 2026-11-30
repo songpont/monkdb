@@ -1488,9 +1488,6 @@ tr.drill-supp td { color: var(--ink-soft); font-style: italic; }
 .drill-seg button small { font-weight: 400; opacity: .75; }
 .drill-seg button.active { background: var(--maroon-800); color: var(--parchment); }
 .drill-tip { margin: 0; font-size: .74rem; color: var(--ink-soft); }
-.drill-quick { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-.drill-quick .metric-chip { font-size: .78rem; padding: .38rem .8rem; }
-.drill-quick .drill-field-inline { margin-left: .4rem; }
 .drill-reset { font: inherit; font-size: .78rem; background: none; border: 0; color: var(--saffron-600); text-decoration: underline;
   cursor: pointer; padding: 0 0 .5rem; }
 
@@ -1501,7 +1498,7 @@ tr.drill-supp td { color: var(--ink-soft); font-style: italic; }
 .ds-path { font-family: 'Noto Serif Thai', serif; font-weight: 700; }
 .ds-metric { background: var(--saffron-500); color: var(--maroon-950); font-weight: 700; border-radius: 999px; padding: .1rem .65rem; }
 .ds-filt { color: var(--saffron-100); opacity: .85; }
-.ds-edit { margin-left: auto; font: inherit; font-size: .76rem; font-weight: 700; background: none; border: 1px solid var(--saffron-300);
+.ds-edit { font: inherit; font-size: .76rem; font-weight: 700; background: none; border: 1px solid var(--saffron-300);
   color: var(--saffron-100); border-radius: 999px; padding: .2rem .7rem; cursor: pointer; }
 
 .drill-bar-row.focus, tr.drill-tr.focus td { background: #FFF3DC; }
@@ -1532,3 +1529,10 @@ table.drill-heat { border-collapse: separate; border-spacing: 0; font-size: .7re
 .drill-heatlegend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .7rem; color: var(--ink-soft); margin-top: .6rem; }
 .drill-heatlegend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: .3rem; vertical-align: middle; }
 .drill-heat.p100k td { min-width: 50px; font-size: .64rem; }
+.drill-h4 { font-family: 'Noto Serif Thai', serif; font-size: .88rem; color: var(--maroon-800); margin: .9rem 0 .4rem; }
+.drill-h4:first-of-type { margin-top: .2rem; }
+.drill-field-unit { flex: 0 0 auto !important; }
+.dh-code.multi { color: var(--maroon-800); }
+td.drill-na { color: var(--ink-soft); font-weight: 400; }
+.ds-edit:first-of-type { margin-left: auto; }
+.ds-reset { border-color: var(--saffron-500); color: var(--saffron-300); }

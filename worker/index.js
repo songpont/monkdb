@@ -420,8 +420,11 @@ async function handleDrill(q, env, { year, status, ageBand }) {
     const r = pop[`${year}|${lvl}|${gid}`];
     const cur = valueOf(year, lvl, gid);
     const prev = YEARS.has(prevYear) ? valueOf(prevYear, lvl, gid).value : null;
+    // ป่วยร่วม ≥2..≥5 โรค (ปีที่เลือก) — แสดงเป็นภาพรวมเสมอ ไม่ขึ้นกับ metric
+    const multi = {};
+    for (const [k, col] of Object.entries(MULTI_METRICS)) multi[k] = r ? pctOf(r[col], r.n_hiso) : null;
     return { level: lvl, id: gid, name, n: r ? r.n : null, n_hiso: r ? r.n_hiso : null,
-      den: cur.den, value: cur.value, value_prev: prev };
+      den: cur.den, value: cur.value, value_prev: prev, multi };
   };
 
   if (childLevel === 'amphur') {
