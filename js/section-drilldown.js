@@ -451,17 +451,20 @@ const groupOfProv = (name) => { const p = provRec(name); return p ? String(state
 
 function onMapClick(name) {
   if (!data) return;
-  if (data.level === 'national') go({ level: state.view, id: groupOfProv(name) }, true);
-  else if (data.level === 'province' && name === data.id) return;
-  else if (groupOfProv(name) === (data.level === 'province' ? data.parent.id : data.id)) go({ level: 'province', id: name }, true);
+  // แผนที่แสดงเฉพาะระดับประเทศและภาค/เขต
+  if (data.level !== 'national' && groupOfProv(name) === data.id) go({ level: 'province', id: name }, true);
   else go({ level: state.view, id: groupOfProv(name) }, true);
 }
 
 function renderMap() {
+  const lvl = data.level;
+  // ระดับจังหวัด: ยังไม่มีแผนที่รายอำเภอ (ระยะ 2) → ซ่อนแผนที่ ให้กราฟจัดอันดับอำเภอเต็มความกว้าง
+  const noMap = lvl === 'province';
+  root.querySelector('.drill-layout').classList.toggle('no-map', noMap);
+  if (noMap) return;
   const svg = root.querySelector('#dMap');
   const paths = [...svg.querySelectorAll('path[data-prov]')];
-  const lvl = data.level;
-  const groupId = lvl === 'national' ? null : lvl === 'province' ? data.parent.id : data.id;
+  const groupId = lvl === 'national' ? null : data.id;
   const vals = data.children.map((c) => c.value).filter((v) => v != null);
   const vmin = vals.length ? Math.min(...vals) : 0, vmax = vals.length ? Math.max(...vals) : 0;
   const childBy = Object.fromEntries(data.children.map((c) => [c.id, c]));
@@ -471,16 +474,10 @@ function renderMap() {
     const name = path.dataset.prov;
     const gid = groupOfProv(name);
     let fill, title, op = 1;
-    path.classList.remove('drill-sel');
     if (lvl === 'national') {
       const c = childBy[gid];
       fill = c?.value != null ? colorFor(c.value, vmin, vmax) : 'url(#dHatch)';
       title = `${c?.name ?? ''} (${name}): ${c?.value != null ? fmtPct(c.value) : 'ข้อมูลน้อยเกินไป'} — คลิกเพื่อเจาะลง`;
-    } else if (lvl === 'province') {
-      if (name === data.id) { fill = '#6B1E23'; path.classList.add('drill-sel'); focus.push(path); }
-      else if (gid === groupId) { fill = '#EADCC0'; focus.push(path); }
-      else { fill = '#EFEAE0'; op = 0.55; }
-      title = name === data.id ? `${name} (กำลังดู)` : `${name} — คลิกเพื่อดู`;
     } else if (gid === groupId) {
       const c = childBy[name];
       fill = c?.value != null ? colorFor(c.value, vmin, vmax) : 'url(#dHatch)';
@@ -508,13 +505,11 @@ function renderMap() {
     svg.setAttribute('viewBox', MAP.viewBox);
   }
 
-  const showLegend = lvl !== 'province' && vals.length;
+  const showLegend = vals.length > 0;
   root.querySelector('.drill-layout .legend-scale').style.visibility = showLegend ? 'visible' : 'hidden';
   root.querySelector('#dLegMin').textContent = showLegend ? `น้อยสุด (${fmtPct(vmin)})` : '';
   root.querySelector('#dLegMax').textContent = showLegend ? `มากสุด (${fmtPct(vmax)})` : '';
-  root.querySelector('#dMapNote').innerHTML = lvl === 'province'
-    ? 'แผนที่รายอำเภอจะเพิ่มในระยะถัดไป ตอนนี้ดูค่ารายอำเภอได้ที่กราฟด้านขวาและตารางด้านล่าง · คลิกจังหวัดข้างเคียงเพื่อเปลี่ยนจังหวัด'
-    : lvl === 'national'
+  root.querySelector('#dMapNote').innerHTML = lvl === 'national'
       ? `แต่ละจังหวัดระบายสีตามค่าของ${state.view === 'sangha' ? 'ภาคสงฆ์' : 'เขตสุขภาพ'}ที่สังกัด · คลิกเพื่อเจาะลง`
       : 'ลายขีด = ข้อมูลน้อยเกินไป · คลิกจังหวัดเพื่อดูรายอำเภอ';
 }

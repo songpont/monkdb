@@ -1416,7 +1416,6 @@ select#diseaseSelect {
 @media (max-width: 880px) { .drill-layout { grid-template-columns: 1fr; } }
 .drill-layout .map-svg-wrap svg { max-height: 520px; }
 #dMap .map-province { transition: fill .25s, opacity .25s; }
-#dMap .map-province.drill-sel { stroke: var(--maroon-950); stroke-width: 1.4; }
 .drill-mapnote { font-size: .74rem; color: var(--ink-soft); margin: .5rem 0 0; }
 
 .drill-rank { display: grid; gap: .42rem; max-height: 560px; overflow-y: auto; padding-right: .3rem; }
@@ -1536,3 +1535,6 @@ table.drill-heat { border-collapse: separate; border-spacing: 0; font-size: .7re
 td.drill-na { color: var(--ink-soft); font-weight: 400; }
 .ds-edit:first-of-type { margin-left: auto; }
 .ds-reset { border-color: var(--saffron-500); color: var(--saffron-300); }
+.drill-layout.no-map { grid-template-columns: 1fr; }
+.drill-layout.no-map > div:first-child { display: none; }
+.drill-layout.no-map .drill-bar-row { grid-template-columns: 200px 1fr 90px; }
