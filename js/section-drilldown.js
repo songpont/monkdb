@@ -15,7 +15,9 @@ const LEVEL_CHILD = { national: null, sangha: 'จังหวัด', region: '
 const SMALL_N = 50;
 const GROUP_ORDER = ['เมตาบอลิก/หัวใจ', 'ไต/ทางเดินปัสสาวะ', 'ทางเดินหายใจ', 'มะเร็ง', 'จิตเวช/สารเสพติด', 'โรคติดต่อ', 'อื่นๆ'];
 const CODES_BY_GROUP = GROUP_ORDER.map((g) => [g, Object.keys(PREV.disease_names).filter((c) => PREV.disease_group[c] === g)]);
-const CODES_ORDERED = CODES_BY_GROUP.flatMap(([, cs]) => cs); // ตัวหารน้อยกว่านี้ % แกว่งมาก → แสดงคำเตือน
+const CODES_ORDERED = CODES_BY_GROUP.flatMap(([, cs]) => cs);
+const QUICK_METRICS = ['m2', 'I10', 'E11', 'E78', 'N18'];
+const shortMetric = (m) => MULTI_LABEL[m] || PREV.disease_names[m] || m; // ตัวหารน้อยกว่านี้ % แกว่งมาก → แสดงคำเตือน
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtN = (n) => n == null ? '—' : Number(n).toLocaleString('th-TH');
@@ -76,6 +78,9 @@ export async function render(container) {
     return;
   }
   buildMap();
+  const navH = document.querySelector('nav')?.offsetHeight || 0;
+  root.querySelector('#dSticky').style.top = `${navH}px`;
+  root.querySelector('#dPanel').style.scrollMarginTop = `${navH + 12}px`;
   load();
 
   const onHash = () => {
@@ -105,43 +110,64 @@ function shell() {
 </header>
 
 <section id="drill">
-  <div class="card drill-controls">
-    <div class="drill-ctl">
-      <span class="drill-ctl-l">มุมมอง</span>
-      <div class="metric-chip-row" id="dView">
-        <button class="metric-chip" data-view="sangha">ภาคสงฆ์</button>
-        <button class="metric-chip" data-view="region">เขตสุขภาพ</button>
+  <div class="card drill-panel" id="dPanel">
+    <div class="drill-step">
+      <div class="drill-step-n">1</div>
+      <div class="drill-step-body">
+        <div class="drill-step-t">เลือกพื้นที่</div>
+        <div class="drill-field">
+          <span class="drill-field-l">จัดกลุ่มจังหวัดตาม</span>
+          <div class="drill-seg" id="dView">
+            <button data-view="sangha">ภาคสงฆ์ <small>18 ภาค</small></button>
+            <button data-view="region">เขตสุขภาพ <small>13 เขต</small></button>
+          </div>
+        </div>
+        <div class="drill-cascade">
+          <label class="drill-field"><span class="drill-field-l" id="dGroupL"></span><select id="dGroup"></select></label>
+          <span class="drill-arrow" aria-hidden="true">›</span>
+          <label class="drill-field"><span class="drill-field-l">จังหวัด</span><select id="dProv"></select></label>
+          <span class="drill-arrow" aria-hidden="true">›</span>
+          <label class="drill-field"><span class="drill-field-l">อำเภอ</span><select id="dAmp"></select></label>
+        </div>
+        <p class="drill-tip">เลือกจากช่องด้านบน หรือคลิกบนแผนที่และกราฟด้านล่างเพื่อเจาะลงทีละระดับ</p>
       </div>
     </div>
-    <div class="drill-ctl">
-      <span class="drill-ctl-l">ปี</span>
-      <select id="dYear">${YEARS.map((y) => `<option value="${y}">พ.ศ. ${y}</option>`).join('')}</select>
-    </div>
-    <div class="drill-ctl">
-      <span class="drill-ctl-l">สถานะ</span>
-      <div class="metric-chip-row" id="dStatus">
-        ${Object.entries(STATUS_LABEL).map(([k, v]) => `<button class="metric-chip" data-status="${k}">${v}</button>`).join('')}
+
+    <div class="drill-step">
+      <div class="drill-step-n">2</div>
+      <div class="drill-step-body">
+        <div class="drill-step-t">เลือกเรื่องที่ต้องการดู</div>
+        <div class="drill-quick" id="dQuick">
+          ${QUICK_METRICS.map((m) => `<button class="metric-chip" data-metric="${esc(m)}">${esc(shortMetric(m))}</button>`).join('')}
+          <label class="drill-field drill-field-inline"><span class="drill-field-l">หรือโรคอื่น</span>
+            <select id="dMetric">
+              <optgroup label="ป่วยร่วมหลายโรค">${Object.entries(MULTI_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</optgroup>
+              ${CODES_BY_GROUP.map(([g, cs]) => `<optgroup label="${esc(g)}">${cs.map((c) => `<option value="${esc(c)}">${esc(PREV.disease_names[c])}</option>`).join('')}</optgroup>`).join('')}
+            </select>
+          </label>
+        </div>
       </div>
     </div>
-    <div class="drill-ctl">
-      <span class="drill-ctl-l">ช่วงอายุ</span>
-      <select id="dAge">${Object.entries(AGE_LABEL).map(([k, v]) => `<option value="${esc(k)}">${v}</option>`).join('')}</select>
+
+    <div class="drill-step">
+      <div class="drill-step-n">3</div>
+      <div class="drill-step-body">
+        <div class="drill-step-t">ตัวกรองเพิ่มเติม <span class="drill-opt">(ไม่บังคับ)</span></div>
+        <div class="drill-cascade">
+          <label class="drill-field"><span class="drill-field-l">ปี</span>
+            <select id="dYear">${YEARS.map((y) => `<option value="${y}">พ.ศ. ${y}</option>`).join('')}</select></label>
+          <label class="drill-field"><span class="drill-field-l">สถานะ</span>
+            <select id="dStatus">${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+          <label class="drill-field"><span class="drill-field-l">ช่วงอายุ</span>
+            <select id="dAge">${Object.entries(AGE_LABEL).map(([k, v]) => `<option value="${esc(k)}">${v}</option>`).join('')}</select></label>
+          <button class="drill-reset" id="dReset">ล้างตัวกรอง</button>
+        </div>
+        <p class="drill-hint" id="dHint"></p>
+      </div>
     </div>
-    <p class="drill-hint" id="dHint"></p>
   </div>
 
-  <div class="card drill-picker">
-    <div class="drill-picker-head">
-      <span class="drill-ctl-l">ตัวชี้วัด / โรค</span>
-      <span class="drill-picker-cur" id="dMetricCur"></span>
-    </div>
-    <div class="drill-pick-row"><span class="drill-pick-g">ป่วยร่วมหลายโรค</span>
-      ${Object.entries(MULTI_LABEL).map(([k, v]) => `<button class="metric-chip" data-metric="${k}">${v.replace('ป่วยร่วม ', '')}</button>`).join('')}
-    </div>
-    ${CODES_BY_GROUP.map(([g, cs]) => `<div class="drill-pick-row"><span class="drill-pick-g">${esc(g)}</span>
-      ${cs.map((c) => `<button class="metric-chip" data-metric="${esc(c)}" title="${esc(c)}">${esc(PREV.disease_names[c])}</button>`).join('')}
-    </div>`).join('')}
-  </div>
+  <div class="drill-sticky" id="dSticky" aria-live="polite"></div>
 
   <div class="drill-crumbs" id="dCrumbs" role="navigation" aria-label="ระดับพื้นที่"></div>
   <p class="drill-also" id="dAlso"></p>
@@ -213,6 +239,15 @@ function showUnavailable() {
     ซึ่งยังไม่พร้อมใช้งานในขณะนี้ ลองรีเฟรชอีกครั้ง หรือดูข้อมูลรายจังหวัดได้ที่หน้า "สำรวจความชุก"</div></div>`;
 }
 
+const groupName = (gid) => state.view === 'sangha'
+  ? `ภาคสงฆ์ ${gid}`
+  : (provs.find((p) => String(p.region_id) === String(gid))?.region_name || `เขต ${gid}`);
+const groupIds = () => [...new Set(provs.map((p) => String(state.view === 'sangha' ? p.sangha_id : p.region_id)))]
+  .sort((a, b) => a - b);
+const provsIn = (gid) => provs.filter((p) => groupOfProv(p.province) === String(gid))
+  .map((p) => p.province).sort((a, b) => a.localeCompare(b, 'th'));
+const currentGroup = () => state.level === 'national' ? '' : state.level === 'province' ? groupOfProv(state.id) : state.id;
+
 function bindControls() {
   root.querySelectorAll('#dView [data-view]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.view === state.view) return;
@@ -221,29 +256,92 @@ function bindControls() {
     if (state.level !== 'province') Object.assign(patch, { level: 'national', id: 'TH' });
     go(patch, true);
   }));
-  root.querySelectorAll('#dStatus [data-status]').forEach((b) => b.addEventListener('click', () => {
-    if (state.level === 'province' || b.dataset.status === state.status) return;
-    go({ status: b.dataset.status });
-  }));
+  root.querySelector('#dGroup').addEventListener('change', (e) => {
+    const v = e.target.value;
+    go(v ? { level: state.view, id: v } : { level: 'national', id: 'TH' }, true);
+  });
+  root.querySelector('#dProv').addEventListener('change', (e) => {
+    const v = e.target.value;
+    if (v) return go({ level: 'province', id: v }, true);
+    const g = currentGroup();
+    go(g ? { level: state.view, id: g } : { level: 'national', id: 'TH' }, true);
+  });
+  root.querySelector('#dAmp').addEventListener('change', (e) => {
+    go({ focus: e.target.value });
+    if (e.target.value) root.querySelector('#dProfTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  root.querySelectorAll('#dQuick [data-metric]').forEach((b) => b.addEventListener('click', () => go({ metric: b.dataset.metric })));
+  root.querySelector('#dMetric').addEventListener('change', (e) => go({ metric: e.target.value }));
   root.querySelector('#dYear').addEventListener('change', (e) => go({ year: e.target.value }));
+  root.querySelector('#dStatus').addEventListener('change', (e) => go({ status: e.target.value }));
   root.querySelector('#dAge').addEventListener('change', (e) => go({ age: e.target.value }));
-  root.querySelectorAll('.drill-picker [data-metric]').forEach((b) => b.addEventListener('click', () => go({ metric: b.dataset.metric })));
+  root.querySelector('#dReset').addEventListener('click', () => go({ year: DEFAULTS.year, status: 'all', age: 'all' }));
   root.querySelector('#dCsv').addEventListener('click', downloadCsv);
 }
 
+/* ตั้งค่าช่องเลือกให้ตรงกับ state (เรียกก่อนโหลดข้อมูล ให้หน้าตอบสนองทันที) */
 function syncControls() {
   root.querySelectorAll('#dView [data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
-  root.querySelectorAll('#dStatus [data-status]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.status === state.status);
-    b.disabled = state.level === 'province' && b.dataset.status !== 'all';
-  });
+
+  const g = currentGroup();
+  const gSel = root.querySelector('#dGroup');
+  root.querySelector('#dGroupL').textContent = state.view === 'sangha' ? 'ภาคสงฆ์' : 'เขตสุขภาพ';
+  gSel.innerHTML = `<option value="">ทั้งประเทศ</option>` + groupIds().map((id) =>
+    `<option value="${id}">${esc(groupName(id))} — ${esc(provsIn(id).join(', '))}</option>`).join('');
+  gSel.value = g;
+
+  const pSel = root.querySelector('#dProv');
+  pSel.innerHTML = `<option value="">— ทุกจังหวัด —</option>` + (g
+    ? provsIn(g).map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join('')
+    : groupIds().map((id) => `<optgroup label="${esc(groupName(id))}">${provsIn(id).map((p) =>
+        `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</optgroup>`).join(''));
+  pSel.value = state.level === 'province' ? state.id : '';
+
+  const aSel = root.querySelector('#dAmp');
+  if (state.level !== 'province') {
+    aSel.innerHTML = `<option value="">เลือกจังหวัดก่อน</option>`;
+    aSel.disabled = true;
+  } else if (data?.level === 'province' && data.id === state.id) {
+    aSel.disabled = false;
+    aSel.innerHTML = `<option value="">— ทุกอำเภอ (ภาพรวมจังหวัด) —</option>` +
+      [...data.children].sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }))
+        .map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+    aSel.value = state.focus;
+  } else {
+    aSel.innerHTML = `<option value="">กำลังโหลด…</option>`;
+    aSel.disabled = true;
+  }
+
+  root.querySelectorAll('#dQuick [data-metric]').forEach((b) => b.classList.toggle('active', b.dataset.metric === state.metric));
+  const mSel = root.querySelector('#dMetric');
+  mSel.value = state.metric;
+  mSel.classList.toggle('active', !QUICK_METRICS.includes(state.metric));
+
   root.querySelector('#dYear').value = state.year;
+  const sSel = root.querySelector('#dStatus');
+  [...sSel.options].forEach((o) => { o.disabled = state.level === 'province' && o.value !== 'all'; });
+  sSel.value = state.status;
   root.querySelector('#dAge').value = state.age;
-  root.querySelectorAll('.drill-picker [data-metric]').forEach((b) => b.classList.toggle('active', b.dataset.metric === state.metric));
-  root.querySelector('#dMetricCur').textContent = `กำลังดู: ${metricLabel(state.metric)}`;
+  root.querySelector('#dReset').hidden = state.year === DEFAULTS.year && state.status === 'all' && state.age === 'all';
   root.querySelector('#dHint').textContent = state.level === 'province'
     ? 'ระดับอำเภอแสดงเฉพาะสถานะ "ทั้งหมด" เพื่อป้องกันการระบุตัวบุคคล'
     : '';
+}
+
+/* แถบสรุปที่ติดด้านบนขณะเลื่อนหน้า: กำลังดูอะไรอยู่ + ปุ่มกลับไปแก้ */
+function renderSticky() {
+  const el = root.querySelector('#dSticky');
+  const focus = state.focus ? data.children.find((c) => c.id === state.focus) : null;
+  const path = data.crumbs.map((c) => c.name).concat(focus ? [`อำเภอ${focus.name}`] : []);
+  const filt = [`พ.ศ. ${data.year}`, state.status !== 'all' ? STATUS_LABEL[state.status] : '', state.age !== 'all' ? AGE_LABEL[state.age] : '']
+    .filter(Boolean).join(' · ');
+  el.innerHTML = `<span class="ds-l">กำลังดู</span>
+    <span class="ds-path">${path.map(esc).join(' › ')}</span>
+    <span class="ds-metric">${esc(metricLabel(state.metric))}</span>
+    <span class="ds-filt">${esc(filt)}</span>
+    <button class="ds-edit" id="dEdit">เปลี่ยน ▴</button>`;
+  el.querySelector('#dEdit').addEventListener('click', () =>
+    root.querySelector('#dPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }));
 }
 
 async function load() {
@@ -265,6 +363,8 @@ async function load() {
   if (token !== loadToken || !root) return;
   root.querySelector('#drill').classList.remove('drill-loading');
   data = d;
+  syncControls();
+  renderSticky();
   renderCrumbs();
   renderKpi();
   renderMap();
@@ -511,7 +611,7 @@ function renderHeat() {
     `ตัวเลข = % ที่พบโรค · สี = เทียบกับค่าของ${data.self.name}ในโรคเดียวกัน · ` +
     `คลิกหัวคอลัมน์เพื่อดูโรคนั้นบนแผนที่ · คลิกชื่อ${childWord}เพื่อ${data.level === 'province' ? 'ดูโปรไฟล์โรค' : 'เจาะลง'}`;
   const selfP = Object.fromEntries(data.profile.map((p) => [p.icd, p.self]));
-  const kids = [...data.children].sort((a, b) => a.name.localeCompare(b.name, 'th'));
+  const kids = [...data.children].sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }));
   // ซ่อนโรคที่ทุกพื้นที่ย่อยถูกตัด (มักเป็นโรคพบน้อยในระดับอำเภอ) — ยังเลือกดูได้จากปุ่มด้านบน
   const hasData = (c) => kids.some((k) => k.profile[c] != null);
   const groups = CODES_BY_GROUP.map(([g, cs]) => [g, cs.filter(hasData)]).filter(([, cs]) => cs.length);

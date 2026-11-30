@@ -1394,13 +1394,7 @@ select#diseaseSelect {
    ============================================================ */
 #drill { display: grid; gap: 1.2rem; }
 #drill.drill-loading .stat-strip,
-#drill.drill-loading .card:not(.drill-controls) { opacity: .55; transition: opacity .2s; }
-.drill-controls { display: flex; flex-wrap: wrap; gap: .8rem 1.6rem; align-items: center; }
-.drill-ctl { display: flex; align-items: center; gap: .5rem; }
-.drill-ctl .metric-chip-row { margin: 0; }
-.drill-ctl-l { font-size: .78rem; font-weight: 700; color: var(--maroon-800); }
-.drill-ctl select { font: inherit; font-size: .82rem; padding: .3rem .5rem; border: 1px solid var(--gold-line); border-radius: 8px; background: var(--parchment); color: var(--ink); }
-.drill-ctl-wide select { min-width: 260px; }
+#drill.drill-loading .card:not(.drill-panel) { opacity: .55; transition: opacity .2s; }
 .metric-chip:disabled { opacity: .4; cursor: not-allowed; }
 .drill-hint { flex-basis: 100%; margin: 0; font-size: .76rem; color: var(--sage); }
 .drill-hint:empty { display: none; }
@@ -1466,14 +1460,50 @@ select#diseaseSelect {
 tr.drill-supp td { color: var(--ink-soft); font-style: italic; }
 .drill-card .caveat-note + .caveat-note { margin-top: .6rem; }
 
-/* เจาะลึกพื้นที่ — ตัวเลือกโรค + heatmap */
-.drill-picker { display: grid; gap: .45rem; }
-.drill-picker-head { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; }
-.drill-picker-cur { font-family: 'Noto Serif Thai', serif; font-weight: 700; color: var(--saffron-600); font-size: .95rem; }
-.drill-pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
-.drill-pick-g { flex: 0 0 140px; font-size: .72rem; font-weight: 700; color: var(--sage); }
-@media (max-width: 760px) { .drill-pick-g { flex-basis: 100%; } }
-.drill-picker .metric-chip { font-size: .7rem; padding: .25rem .6rem; }
+/* เจาะลึกพื้นที่ — แผงเลือก 3 ขั้น + แถบสรุป + heatmap */
+.drill-panel { display: grid; gap: 1.1rem; }
+.drill-step { display: grid; grid-template-columns: 30px 1fr; gap: .8rem; align-items: start; }
+.drill-step + .drill-step { border-top: 1px dashed var(--parchment-deep); padding-top: 1rem; }
+.drill-step-n { width: 30px; height: 30px; border-radius: 50%; background: var(--maroon-800); color: var(--saffron-100);
+  display: grid; place-items: center; font-family: 'Noto Serif Thai', serif; font-weight: 800; font-size: .9rem; }
+.drill-step-body { display: grid; gap: .6rem; min-width: 0; }
+.drill-step-t { font-family: 'Noto Serif Thai', serif; font-weight: 700; color: var(--maroon-800); font-size: 1rem; line-height: 30px; }
+.drill-opt { font-family: 'Sarabun', sans-serif; font-weight: 400; font-size: .78rem; color: var(--ink-soft); }
+.drill-field { display: grid; gap: .2rem; min-width: 0; }
+.drill-field-l { font-size: .72rem; font-weight: 700; color: var(--sage); }
+.drill-field select { font: inherit; font-size: .86rem; padding: .45rem .6rem; border: 1px solid var(--gold-line); border-radius: 8px;
+  background: var(--parchment); color: var(--ink); max-width: 100%; }
+.drill-field select:disabled { opacity: .55; }
+.drill-field select.active { border-color: var(--maroon-800); box-shadow: 0 0 0 2px var(--saffron-300); }
+.drill-field-inline { grid-auto-flow: column; align-items: center; gap: .5rem; }
+.drill-cascade { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem .7rem; }
+.drill-cascade .drill-field { flex: 1 1 180px; }
+.drill-cascade .drill-field:first-child select { width: 100%; }
+.drill-cascade select { width: 100%; }
+.drill-arrow { font-size: 1.3rem; color: var(--gold-line); padding-bottom: .35rem; }
+@media (max-width: 760px) { .drill-arrow { display: none; } .drill-cascade .drill-field { flex-basis: 100%; } }
+.drill-seg { display: inline-flex; border: 1px solid var(--maroon-800); border-radius: 999px; overflow: hidden; width: max-content; }
+.drill-seg button { font: inherit; font-size: .84rem; font-weight: 700; padding: .4rem 1rem; border: 0; background: var(--parchment);
+  color: var(--maroon-800); cursor: pointer; }
+.drill-seg button small { font-weight: 400; opacity: .75; }
+.drill-seg button.active { background: var(--maroon-800); color: var(--parchment); }
+.drill-tip { margin: 0; font-size: .74rem; color: var(--ink-soft); }
+.drill-quick { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.drill-quick .metric-chip { font-size: .78rem; padding: .38rem .8rem; }
+.drill-quick .drill-field-inline { margin-left: .4rem; }
+.drill-reset { font: inherit; font-size: .78rem; background: none; border: 0; color: var(--saffron-600); text-decoration: underline;
+  cursor: pointer; padding: 0 0 .5rem; }
+
+.drill-sticky { position: sticky; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem;
+  background: var(--maroon-950); color: var(--parchment); border-radius: 12px; padding: .55rem 1rem; box-shadow: var(--shadow); font-size: .82rem; }
+.drill-sticky:empty { display: none; }
+.ds-l { font-size: .7rem; color: var(--saffron-300); text-transform: uppercase; letter-spacing: .04em; }
+.ds-path { font-family: 'Noto Serif Thai', serif; font-weight: 700; }
+.ds-metric { background: var(--saffron-500); color: var(--maroon-950); font-weight: 700; border-radius: 999px; padding: .1rem .65rem; }
+.ds-filt { color: var(--saffron-100); opacity: .85; }
+.ds-edit { margin-left: auto; font: inherit; font-size: .76rem; font-weight: 700; background: none; border: 1px solid var(--saffron-300);
+  color: var(--saffron-100); border-radius: 999px; padding: .2rem .7rem; cursor: pointer; }
+
 .drill-bar-row.focus, tr.drill-tr.focus td { background: #FFF3DC; }
 tr.drill-tr { cursor: pointer; }
 tr.drill-tr:hover td { background: var(--parchment); }

@@ -142,8 +142,11 @@ export async function loadPriorityMortality(staticSets, year = 2568) {
 /** หน้า "เจาะลึกพื้นที่" — ต้องมี D1 (ไม่มีข้อมูลสำรองแบบ static) */
 export async function loadDrill(params) {
   if (!(await apiAvailable())) throw new Error('api down');
-  const q = new URLSearchParams(params);
-  return getJSON(`/api/drill?${q}`);
+  // v = รุ่นของรูปแบบ response — เปลี่ยนเมื่อ API เพิ่มฟิลด์ เพื่อไม่ใช้ response เก่าที่เบราว์เซอร์แคชไว้ (max-age 1 ชม.)
+  const q = new URLSearchParams({ ...params, v: '2' });
+  const d = await getJSON(`/api/drill?${q}`);
+  for (const c of d.children || []) c.profile ??= {};
+  return d;
 }
 
 let provincesCache = null;
