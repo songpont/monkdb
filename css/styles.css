@@ -1392,7 +1392,8 @@ select#diseaseSelect {
 /* ============================================================
    เจาะลึกพื้นที่ (section-drilldown.js)
    ============================================================ */
-#drill { display: grid; gap: 1.2rem; }
+/* minmax(0,1fr): ไม่ให้ตารางกว้าง (heatmap) ดันคอลัมน์ให้ล้นขวา — ตารางเลื่อนในกรอบของตัวเองแทน */
+#drill { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
 #drill.drill-loading .stat-strip,
 #drill.drill-loading .card:not(.drill-panel) { opacity: .55; transition: opacity .2s; }
 .metric-chip:disabled { opacity: .4; cursor: not-allowed; }
