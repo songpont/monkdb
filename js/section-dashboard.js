@@ -125,7 +125,7 @@ export async function render(container) {
   <div class="sec-head fade-in">
     <p class="eyebrow">ภาพรวมที่สะท้อนสถานการณ์ปัจจุบันมากที่สุด</p>
     <h2>สถานการณ์สุขภาพพระสงฆ์ พ.ศ. ๒๕๖๘</h2>
-    <p>เชื่อมโยง<b>ทะเบียนพระสงฆ์สามเณรทั่วประเทศ</b>เข้ากับ<b>ประวัติการวินิจฉัยโรคจริง</b>ในระบบบริการสุขภาพ (HISO) — ถือเป็นข้อมูลระดับประชากรจริง ไม่ใช่กลุ่มตัวอย่าง จึงเป็นภาพที่สะท้อนสถานการณ์ปัจจุบันของพระสงฆ์ทั้งประเทศได้แม่นยำที่สุด</p>
+    <p>เชื่อมโยง<b>ทะเบียนพระสงฆ์สามเณรทั่วประเทศ</b>เข้ากับ<b>ประวัติการวินิจฉัยโรคจริง</b>ในฐานข้อมูลบริการสุขภาพ สปสช. — ถือเป็นข้อมูลระดับประชากรจริง ไม่ใช่กลุ่มตัวอย่าง จึงเป็นภาพที่สะท้อนสถานการณ์ปัจจุบันของพระสงฆ์ทั้งประเทศได้แม่นยำที่สุด</p>
     <div class="divider"></div>
   </div>
 
@@ -133,14 +133,14 @@ export async function render(container) {
     <div class="info-callout">
       <div class="ic-badge">ℹ</div>
       <p>
-        ข้อมูลชุดนี้มาจากการเชื่อมโยงทะเบียนพระภิกษุสามเณร <b>237,725 รูปทั่วประเทศ</b> กับฐานการวินิจฉัยโรคจริง (รหัส ICD-10) ในระบบบริการสุขภาพ (HISO) ณ ปี ๒๕๖๘ พบประวัติสุขภาพ <b>220,296 รูป (92.7%)</b>
+        ข้อมูลชุดนี้มาจากการเชื่อมโยงทะเบียนพระภิกษุสามเณร <b>235,746 รูปทั่วประเทศ</b> กับฐานการวินิจฉัยโรคจริง (รหัส ICD-10) ในฐานข้อมูลบริการสุขภาพ สปสช. ณ ปี ๒๕๖๘ พบประวัติสุขภาพ <b>218,451 รูป (92.7%)</b>
         ตัวเลข "ความชุก" ที่แสดงด้านล่างจึงหมายถึง <b>อัตราที่เคยได้รับการวินิจฉัยจริงในระบบบริการ</b> ของพระสงฆ์ทั่วประเทศ ณ ปัจจุบัน
       </p>
     </div>
 
     <div class="stat-grid">
-      <div class="stat-card"><div class="stat-num" data-count="237725" data-suffix="">0</div><div class="stat-label">พระสงฆ์สามเณรในฐานทะเบียนทั่วประเทศ</div><div class="stat-sub">เชื่อมข้อมูล HISO 2568</div></div>
-      <div class="stat-card"><div class="stat-num" data-count="92.7" data-suffix="%">0%</div><div class="stat-label">พบประวัติสุขภาพในระบบบริการ</div><div class="stat-sub">220,296 รูป จาก 237,725 รูป</div></div>
+      <div class="stat-card"><div class="stat-num" data-count="235746" data-suffix="">0</div><div class="stat-label">พระสงฆ์สามเณรในฐานทะเบียนทั่วประเทศ</div><div class="stat-sub">เชื่อมข้อมูล สปสช. 2568</div></div>
+      <div class="stat-card"><div class="stat-num" data-count="92.7" data-suffix="%">0%</div><div class="stat-label">พบประวัติสุขภาพในระบบบริการ</div><div class="stat-sub">218,451 รูป จาก 235,746 รูป</div></div>
       <div class="stat-card"><div class="stat-num" data-count="36.1" data-suffix="%">0%</div><div class="stat-label">อายุ ๖๐ ปีขึ้นไป</div><div class="stat-sub">อายุ ๗๐ ปีขึ้นไป = ๑๖.๕%</div></div>
       <div class="stat-card"><div class="stat-num" data-count="20.4" data-suffix="%">0%</div><div class="stat-label">ป่วยร่วมตั้งแต่ ๒ โรคขึ้นไป</div><div class="stat-sub">Multimorbidity · ๑๒.๓% ป่วยร่วม ๓ โรค+</div></div>
 
@@ -183,7 +183,7 @@ export async function render(container) {
     <!-- Age gradient -->
     <div class="hiso-card">
       <h4>ความเสี่ยงเพิ่มขึ้นตามอายุ</h4>
-      <div class="note">แตะปุ่มเพื่อเปลี่ยนโรคที่แสดงในกราฟ — จากพระสงฆ์ที่พบประวัติใน HISO และทราบอายุ (152,208 รูป)</div>
+      <div class="note">แตะปุ่มเพื่อเปลี่ยนโรคที่แสดงในกราฟ — จากพระสงฆ์ที่พบประวัติในระบบบริการ สปสช. และทราบอายุ (152,208 รูป)</div>
       <div class="chip-row">
         <button class="chip active" data-disease="I10">ความดันโลหิตสูง</button>
         <button class="chip" data-disease="E11">เบาหวาน</button>
@@ -261,7 +261,7 @@ export async function render(container) {
   <details class="secondary-info fade-in">
     <summary>📋 ข้อมูลเสริม: ผลการคัดกรองสุขภาพเชิงรุก พ.ศ. ๒๕๖๖–๒๕๖๗ (แตะเพื่อดู)</summary>
     <div class="secondary-body">
-      <p style="font-size:.82rem; color:var(--ink-soft);">ต่างจากข้อมูล HISO ด้านบนซึ่งมาจากการวินิจฉัยจริงทั่วประเทศ ตัวเลขชุดนี้มาจาก<b>การคัดกรองสุขภาพเชิงรุก</b>ในพระสงฆ์กลุ่มตัวอย่างราว ๔๒,๐๐๐ รูป (๒๕๖๗) ซึ่งมักตรวจพบภาวะเสี่ยงได้มากกว่าการวินิจฉัยในระบบบริการทั่วไป</p>
+      <p style="font-size:.82rem; color:var(--ink-soft);">ต่างจากข้อมูลบริการ สปสช. ด้านบนซึ่งมาจากการวินิจฉัยจริงทั่วประเทศ ตัวเลขชุดนี้มาจาก<b>การคัดกรองสุขภาพเชิงรุก</b>ในพระสงฆ์กลุ่มตัวอย่างราว ๔๒,๐๐๐ รูป (๒๕๖๗) ซึ่งมักตรวจพบภาวะเสี่ยงได้มากกว่าการวินิจฉัยในระบบบริการทั่วไป</p>
       <div class="sub-stat-grid">
         <div class="sub-stat"><div class="n">55.4%</div><div class="l">ไขมันในเลือดสูง (คัดกรอง)</div></div>
         <div class="sub-stat"><div class="n">44.3%</div><div class="l">ดัชนีมวลกายเกินเกณฑ์</div></div>
