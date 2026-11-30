@@ -138,3 +138,19 @@ export async function loadPriorityMortality(staticSets, year = 2568) {
     return { source: 'static', data: staticSets };
   }
 }
+
+/** หน้า "เจาะลึกพื้นที่" — ต้องมี D1 (ไม่มีข้อมูลสำรองแบบ static) */
+export async function loadDrill(params) {
+  if (!(await apiAvailable())) throw new Error('api down');
+  const q = new URLSearchParams(params);
+  return getJSON(`/api/drill?${q}`);
+}
+
+let provincesCache = null;
+/** รายชื่อจังหวัด + เขตสุขภาพ + ภาคสงฆ์ (cache ทั้ง session) */
+export async function loadProvinces() {
+  if (!provincesCache) {
+    provincesCache = getJSON('/api/provinces').catch((e) => { provincesCache = null; throw e; });
+  }
+  return provincesCache;
+}

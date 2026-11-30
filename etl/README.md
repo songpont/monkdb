@@ -19,9 +19,11 @@ worker/index.js            ← Worker: static assets + /api บน D1 (ยัง
 ## ข้อมูลที่เก็บ (ตัดสินใจแล้ว)
 
 - **grain:** aggregate cube เท่านั้น — ไม่มี record รายรูปออกจากเครื่อง
-- **geo:** national / region(เขตสุขภาพ 1–13) / province / amphur / **temple** (วัด ≥ 30 รูป, เก็บเป็น `temple_key` = hash(ชื่อ|อำเภอ|จังหวัด|salt) ไม่เก็บชื่อ)
+- **geo:** national / region(เขตสุขภาพ 1–13) / **sangha**(ภาคสงฆ์มหานิกาย 1–18, `lib/sangha.mjs`) / province / amphur / **temple** (วัด ≥ 30 รูป, เก็บเป็น `temple_key` = hash(ชื่อ|อำเภอ|จังหวัด|salt) ไม่เก็บชื่อ)
 - **dedup:** 1 แถว/คน/ปี (id_card_final) — ธงโรค OR กัน, field ทะเบียนเอาค่าแรกที่ไม่ว่าง
 - **disclosure control:** cell ที่ `n < K` (default 10) ตัดทั้งแถว, disease ใช้ complementary suppression, นับที่เหลือปัดเป็นพหุคูณของ `ROUND` (default 5)
+- **ระดับอำเภอ (เพิ่มเติม):** ไม่แยกสถานะ (status='all' เท่านั้น), ไม่มีมรณภาพ (`n_deceased=-1`), ป่วยร่วม/โรคตัดเมื่อนับหรือส่วนที่เหลือ < K (`-1` ใน fact_pop, ไม่มีแถวใน fact_disease), secondary suppression เมื่อจังหวัดมีอำเภอถูกตัดเพียง 1 อำเภอ
+- **พื้นที่** ใช้วัดที่พำนักปัจจุบัน (`affiliation_*`) ไม่ใช่วัดต้นสังกัด
 - `id_card_final` (เลข 13 หลัก, บางค่าเหมือนบัตร ปชช. จริง) → **ไม่ถูกเก็บที่ไหนเลย** ใช้แค่ dedup ระหว่าง build
 
 ปรับพารามิเตอร์: `K=15 ROUND=10 MIN_TEMPLE_N=50 node etl/build.mjs`

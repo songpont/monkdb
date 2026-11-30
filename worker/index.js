@@ -39,7 +39,7 @@ const REGION_NAME = {
 
 const ICD30 = ['I10','E11','E78','N18','J06','I63','I25','A09','H25','J18','J44','S06','M54','C22','K29','C34','N40','F10','I50','C18-C21','F32','A15-A16','B20-B24','M10','F15','N20','L03','C61','J45','U07.1'];
 
-const GEO_LEVELS = new Set(['national', 'region', 'province', 'amphur', 'temple']);
+const GEO_LEVELS = new Set(['national', 'region', 'sangha', 'province', 'amphur', 'temple']);
 const STATUSES = new Set(['all', 'monk', 'novice', 'disrobed', 'deceased']);
 const AGE_BANDS = new Set(['all', '<20', '20-39', '40-59', '60+']);
 const YEARS = new Set(['2567', '2568']);
@@ -67,7 +67,7 @@ async function handleApi(url, env) {
       }
       case 'provinces': {
         const { results } = await env.DB.prepare(
-          'SELECT province, region_id, region_name FROM dim_province ORDER BY region_id, province'
+          'SELECT province, region_id, region_name, sangha_id, sangha_name FROM dim_province ORDER BY region_id, province'
         ).all();
         return json(results);
       }
@@ -299,6 +299,8 @@ async function handleApi(url, env) {
         ).bind(geoLevel, geoId).all();
         return json(results);
       }
+      case 'drill':
+        return handleDrill(q, env, { year, status, ageBand });
       case 'temples': {
         const province = q.get('province');
         if (!province) return json({ error: 'ต้องระบุ province' }, 400);
@@ -320,6 +322,149 @@ async function handleApi(url, env) {
   } catch (e) {
     return json({ error: String(e) }, 500);
   }
+}
+
+/* ---------- /api/drill — เจาะลงพื้นที่: ประเทศ → ภาคสงฆ์|เขตสุขภาพ → จังหวัด → (แสดง) อำเภอ ----------
+   query: view=sangha|region  level=national|sangha|region|province  id  year  status  age_band
+          metric=m2..m5 (ป่วยร่วม ≥k โรค) | รหัส ICD 30 รหัส
+   คืน: พื้นที่ที่เลือก + ระดับบน + พื้นที่ย่อยทุกพื้นที่ (ปีที่เลือก + ปีก่อนหน้า) + โปรไฟล์ 30 โรค
+   ระดับอำเภอ: ไม่แยกสถานะ; ค่า -1 ใน fact_pop = ถูกตัด → ส่งเป็น null */
+const SEP = '␟';
+const MULTI_METRICS = { m2: 'n_multi2', m3: 'n_multi3', m4: 'n_multi4', m5: 'n_multi5' };
+const pctOf = (num, den) => (num == null || num < 0 || !den) ? null : Math.round((num / den) * 10000) / 100;
+
+async function handleDrill(q, env, { year, status, ageBand }) {
+  const view = q.get('view') || 'sangha';
+  const level = q.get('level') || 'national';
+  const id = q.get('id') || 'TH';
+  const metric = q.get('metric') || 'm2';
+  if (!['sangha', 'region'].includes(view) ||
+      !['national', view, 'province'].includes(level) ||
+      !(metric in MULTI_METRICS || ICD30.includes(metric))) {
+    return json({ error: 'พารามิเตอร์ไม่ถูกต้อง' }, 400);
+  }
+  if (level === 'province' && status !== 'all') {
+    return json({ error: 'ระดับอำเภอไม่แยกสถานะ (ใช้ status=all)' }, 400);
+  }
+
+  const provs = (await env.DB.prepare(
+    'SELECT province, region_id, region_name, sangha_id, sangha_name FROM dim_province'
+  ).all()).results;
+  const groupOf = (p) => String(view === 'sangha' ? p.sangha_id : p.region_id);
+  const groupName = (g) => view === 'sangha' ? `ภาคสงฆ์ ${g}` : (REGION_NAME[+g] || `เขต ${g}`);
+  const groupIds = view === 'sangha'
+    ? Array.from({ length: 18 }, (_, i) => String(i + 1))
+    : Array.from({ length: 13 }, (_, i) => String(i + 1));
+
+  const national = { level: 'national', id: 'TH', name: 'ทั้งประเทศ' };
+  let self, parent = null, childLevel, childIds = null, childPrefix = null, alsoIn = null;
+  if (level === 'national') {
+    self = national;
+    childLevel = view;
+    childIds = groupIds;
+  } else if (level === view) {
+    if (!groupIds.includes(id)) return json({ error: 'ไม่พบพื้นที่' }, 404);
+    self = { level, id, name: groupName(id) };
+    parent = national;
+    childLevel = 'province';
+    childIds = provs.filter(p => groupOf(p) === id).map(p => p.province).sort((a, b) => a.localeCompare(b, 'th'));
+  } else {
+    const p = provs.find(x => x.province === id);
+    if (!p) return json({ error: 'ไม่พบจังหวัด' }, 404);
+    self = { level: 'province', id, name: `จังหวัด${id}` };
+    parent = { level: view, id: groupOf(p), name: groupName(groupOf(p)) };
+    childLevel = 'amphur';
+    childPrefix = id + SEP;
+    alsoIn = {
+      sangha: { id: String(p.sangha_id), name: `ภาคสงฆ์ ${p.sangha_id}` },
+      region: { id: String(p.region_id), name: REGION_NAME[p.region_id] || p.region_name }
+    };
+  }
+  const crumbs = [national];
+  if (level !== 'national') crumbs.push(level === view ? self : parent);
+  if (level === 'province') crumbs.push(self);
+
+  const prevYear = String(+year - 1);
+  const yearsQ = YEARS.has(prevYear) ? [year, prevYear] : [year, year];
+  const par = parent || { level: '-', id: '-' };
+  const geoWhere = `((geo_level=?5 AND geo_id=?6) OR (geo_level=?7 AND geo_id=?8) OR
+                     (geo_level=?9 AND (?10 IS NULL OR geo_id LIKE ?10)))`;
+  const geoBind = [self.level, self.id, par.level, par.id, childLevel, childPrefix ? childPrefix + '%' : null];
+
+  const popRes = await env.DB.prepare(
+    `SELECT year, geo_level, geo_id, n, n_hiso, n_multi2, n_multi3, n_multi4, n_multi5 FROM fact_pop
+     WHERE year IN (?1, ?2) AND status=?3 AND age_band=?4 AND ${geoWhere}`
+  ).bind(+yearsQ[0], +yearsQ[1], status, ageBand, ...geoBind).all();
+  const pop = {};
+  for (const r of popRes.results) pop[`${r.year}|${r.geo_level}|${r.geo_id}`] = r;
+
+  const dis = {};
+  if (!(metric in MULTI_METRICS)) {
+    const disRes = await env.DB.prepare(
+      `SELECT year, geo_level, geo_id, n_pop, n_cases FROM fact_disease
+       WHERE year IN (?1, ?2) AND status=?3 AND age_band=?4 AND icd=?11 AND ${geoWhere}`
+    ).bind(+yearsQ[0], +yearsQ[1], status, ageBand, ...geoBind, metric).all();
+    for (const r of disRes.results) dis[`${r.year}|${r.geo_level}|${r.geo_id}`] = r;
+  }
+
+  const valueOf = (yr, lvl, gid) => {
+    const k = `${yr}|${lvl}|${gid}`;
+    if (metric in MULTI_METRICS) {
+      const r = pop[k];
+      return r ? { value: pctOf(r[MULTI_METRICS[metric]], r.n_hiso), den: r.n_hiso } : { value: null, den: null };
+    }
+    const r = dis[k];
+    return r ? { value: pctOf(r.n_cases, r.n_pop), den: r.n_pop } : { value: null, den: null };
+  };
+  const area = (lvl, gid, name) => {
+    const r = pop[`${year}|${lvl}|${gid}`];
+    const cur = valueOf(year, lvl, gid);
+    const prev = YEARS.has(prevYear) ? valueOf(prevYear, lvl, gid).value : null;
+    return { level: lvl, id: gid, name, n: r ? r.n : null, n_hiso: r ? r.n_hiso : null,
+      den: cur.den, value: cur.value, value_prev: prev };
+  };
+
+  if (childLevel === 'amphur') {
+    // รายชื่ออำเภอทั้งหมดที่เคยมีข้อมูล (ทุกปี/ทุกช่วงอายุ) เพื่อแสดงอำเภอที่ถูกตัดด้วย
+    const amp = await env.DB.prepare(
+      `SELECT DISTINCT geo_id FROM fact_pop WHERE geo_level='amphur' AND geo_id LIKE ?1`
+    ).bind(childPrefix + '%').all();
+    childIds = amp.results.map(r => r.geo_id).sort((a, b) => a.localeCompare(b, 'th'));
+  }
+  const childName = (gid) => childLevel === 'amphur' ? gid.split(SEP)[1]
+    : childLevel === 'province' ? gid : groupName(gid);
+  const children = childIds.map(gid => area(childLevel, gid, childName(gid)));
+
+  // โปรไฟล์ 30 โรค: พื้นที่นี้ vs ระดับบน (ปีที่เลือก)
+  const profRes = await env.DB.prepare(
+    `SELECT geo_level, geo_id, icd, n_pop, n_cases FROM fact_disease
+     WHERE year=?1 AND status=?2 AND age_band=?3 AND ((geo_level=?4 AND geo_id=?5) OR (geo_level=?6 AND geo_id=?7))`
+  ).bind(+year, status, ageBand, self.level, self.id, par.level, par.id).all();
+  const prof = {};
+  for (const r of profRes.results) {
+    const who = (r.geo_level === self.level && r.geo_id === self.id) ? 'self' : 'parent';
+    (prof[r.icd] ??= { icd: r.icd, self: null, parent: null })[who] = pctOf(r.n_cases, r.n_pop);
+  }
+
+  // 30 โรคของทุกพื้นที่ย่อย (ใช้ทำ heatmap พื้นที่ × โรค และโปรไฟล์รายอำเภอ)
+  const kidRes = await env.DB.prepare(
+    `SELECT geo_id, icd, n_pop, n_cases FROM fact_disease
+     WHERE year=?1 AND status=?2 AND age_band=?3 AND geo_level=?4 AND (?5 IS NULL OR geo_id LIKE ?5)`
+  ).bind(+year, status, ageBand, childLevel, childPrefix ? childPrefix + '%' : null).all();
+  const kidProf = {};
+  for (const r of kidRes.results) (kidProf[r.geo_id] ??= {})[r.icd] = pctOf(r.n_cases, r.n_pop);
+  for (const c of children) c.profile = kidProf[c.id] || {};
+
+  return json({
+    view, level, id, year: +year, prev_year: YEARS.has(prevYear) ? +prevYear : null,
+    status, age_band: ageBand, metric,
+    crumbs, also_in: alsoIn,
+    self: area(self.level, self.id, self.name),
+    parent: parent ? area(parent.level, parent.id, parent.name) : null,
+    child_level: childLevel,
+    children,
+    profile: ICD30.map(c => prof[c] || { icd: c, self: null, parent: null })
+  });
 }
 
 /* Basic Auth gate — เปิดเมื่อมี secret STAGING_AUTH="user:pass" (ตั้งต่อ env: staging, v2)

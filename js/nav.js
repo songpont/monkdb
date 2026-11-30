@@ -14,6 +14,7 @@ const SECTIONS = {
   priority:   { label: 'Priority Score', load: () => import('./section-priority.js') },
   compare:    { label: 'เทียบคนทั่วไป',  load: () => import('./section-compare.js') },
   prevalence: { label: 'สำรวจความชุก',   load: () => import('./section-prevalence.js') },
+  drilldown:  { label: 'เจาะลึกพื้นที่',  load: () => import('./section-drilldown.js') },
   method:     { label: 'วิธีการ & ข้อจำกัด', load: () => import('./section-method.js') }
 };
 
@@ -24,8 +25,12 @@ let navToken = 0;
 /** Optional cleanup returned by a section's render() (e.g. cancel timers). */
 let sectionCleanup = null;
 
+/** section id จาก hash — ส่วนหลัง '?' เป็นสถานะภายใน section (เช่น #drilldown?level=province&id=…) */
+const sectionOf = (hash) => (hash || '').replace(/^#/, '').split('?')[0];
+
 /** Main navigation handler */
 async function navigate(sectionId) {
+  sectionId = sectionOf(sectionId);
   if (!SECTIONS[sectionId]) sectionId = DEFAULT_SECTION;
 
   // Update nav buttons
@@ -34,7 +39,7 @@ async function navigate(sectionId) {
   });
 
   // Keep the hash in sync without piling up history entries
-  if (location.hash !== '#' + sectionId) {
+  if (sectionOf(location.hash) !== sectionId) {
     history.replaceState(null, '', '#' + sectionId);
   }
 
@@ -88,7 +93,7 @@ export function initNav() {
 
   // Handle hash changes (back/forward, manual edits)
   window.addEventListener('hashchange', () => {
-    navigate(location.hash.replace('#', '') || DEFAULT_SECTION);
+    navigate(sectionOf(location.hash) || DEFAULT_SECTION);
   });
 }
 

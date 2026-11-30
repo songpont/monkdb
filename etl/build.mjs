@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { readRows } from './lib/csv.mjs';
 import { PROVINCE_REGION, REGION_NAME } from './lib/provinces.mjs';
+import { PROVINCE_SANGHA, SANGHA_NAME } from './lib/sangha.mjs';
 
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
 const INPUT = path.join(ROOT, 'input');
@@ -91,6 +92,7 @@ async function loadPersons(file) {
       amphur: p.amphur || null,
       temple: p.temple || null,
       region: p.province ? (PROVINCE_REGION[p.province] ?? null) : null,
+      sangha: p.province ? (PROVINCE_SANGHA[p.province] ?? null) : null,
       dis: p.dis,
       multi
     });
@@ -122,6 +124,7 @@ function addDis(map, key, p) {
 function geoTargets(p, templeOk) {
   const g = [['national', 'TH']];
   if (p.region != null) g.push(['region', String(p.region)]);
+  if (p.sangha != null) g.push(['sangha', String(p.sangha)]);
   if (p.province) g.push(['province', p.province]);
   if (p.province && p.amphur) g.push(['amphur', p.province + US + p.amphur]);
   if (templeOk && p.province && p.amphur && p.temple) {
@@ -171,6 +174,8 @@ for (const file of files) {
 
     for (const [lvl, id] of geos) {
       for (const st of statuses) {
+        // ระดับอำเภอ: ไม่แยกสถานะ (สามเณรรายอำเภอมีน้อย และหาค่าย้อนได้จาก ทั้งหมด − พระภิกษุ)
+        if (lvl === 'amphur' && st !== 'all') continue;
         for (const ab of bands) {
           const key = `${year}|${lvl}|${id}|${st}|${ab}`;
           addPop(popMap, key, p);
@@ -208,7 +213,8 @@ for (const file of files) {
 }
 
 // ---- แปลงเป็นแถว + suppression + rounding ----
-const sqlLines = [];
+// dim_temple อ้าง dim_province (FK) → ต้องลบก่อน dim_province จะถูก DELETE/INSERT ใหม่
+const sqlLines = ['DELETE FROM dim_temple;'];
 const esc = (s) => `'${String(s).replace(/'/g, "''")}'`;
 let kept = { pop: 0, dis: 0, ord: 0, mort: 0 }, dropped = { pop: 0, dis: 0, ord: 0 };
 
@@ -224,27 +230,91 @@ function batchInsert(table, cols, rows) {
   }
 }
 
+// ---- ระดับอำเภอ: suppression เพิ่มจากเกณฑ์ปกติ ----
+// 1) primary: แถว n<K หรือ n_hiso<K ตัดทั้งแถว; ตัวชี้วัดป่วยร่วมตัดเมื่อ นับ<K หรือ (ตัวหาร−นับ)<K
+// 2) secondary: ในจังหวัดเดียวกัน (ปี × สถานะ × ช่วงอายุ × ตัวชี้วัด) ถ้ามีอำเภอที่ถูกตัดเพียง 1 อำเภอ
+//    ค่านั้นหาย้อนได้จาก (จังหวัด − อำเภออื่น) → ตัดอำเภอที่ค่าน้อยที่สุดเพิ่มอีก 1
+// 3) มรณภาพรายอำเภอไม่เผยแพร่
+// ค่าที่ถูกตัดในแถวที่ยังเผยแพร่ เก็บเป็น SUP (-1)
+const SUP = -1;
+const MULTI = ['m2', 'm3', 'm4', 'm5'];
+const isAmphurKey = (key) => key.split('|')[1] === 'amphur';
+let secondaryCount = 0;
+
+function amphurGroups(map) {
+  const groups = new Map();
+  for (const key of map.keys()) {
+    const [year, lvl, id, st, ab] = key.split('|');
+    if (lvl !== 'amphur') continue;
+    const gk = `${year}|${id.split(US)[0]}|${st}|${ab}`;
+    if (!groups.has(gk)) groups.set(gk, []);
+    groups.get(gk).push(key);
+  }
+  return [...groups.values()];
+}
+function secondary(keys, isSup, setSup, size) {
+  if (keys.filter(isSup).length !== 1) return;
+  const open = keys.filter(k => !isSup(k)).sort((a, b) => size(a) - size(b));
+  if (!open.length) return;
+  setSup(open[0]);
+  secondaryCount++;
+}
+
+const popSup = new Map(); // amphur key -> { row, m2..m5 }
+for (const [key, c] of popMap) {
+  if (!isAmphurKey(key)) continue;
+  const s = { row: c.n < K || c.n_hiso < K };
+  for (const m of MULTI) s[m] = s.row || c[m] < K || (c.n_hiso - c[m]) < K;
+  popSup.set(key, s);
+}
+const popGroups = amphurGroups(popMap);
+for (const keys of popGroups) {
+  secondary(keys, k => popSup.get(k).row,
+    k => { const s = popSup.get(k); s.row = true; for (const m of MULTI) s[m] = true; },
+    k => popMap.get(k).n);
+  for (const m of MULTI) {
+    secondary(keys, k => popSup.get(k)[m], k => { popSup.get(k)[m] = true; }, k => popMap.get(k)[m]);
+  }
+}
+
+const disSup = new Map(); // `${amphur key}|${icd}` -> true เมื่อถูกตัด
+for (const keys of popGroups) {
+  for (const icd of ICD) {
+    const cases = k => disMap.get(k)?.cases[icd] || 0;
+    const supd = k => {
+      const c = disMap.get(k);
+      return popSup.get(k).row || !c || c.n_pop < K || cases(k) < K || (c.n_pop - cases(k)) < K;
+    };
+    for (const k of keys) if (supd(k)) disSup.set(`${k}|${icd}`, true);
+    secondary(keys, k => disSup.has(`${k}|${icd}`), k => disSup.set(`${k}|${icd}`, true), cases);
+  }
+}
+
 // fact_pop
 const popRows = [];
 for (const [key, c] of popMap) {
-  if (c.n < K) { dropped.pop++; continue; }
+  const amp = popSup.get(key);
+  if (amp ? amp.row : c.n < K) { dropped.pop++; continue; }
   const [year, lvl, id, st, ab] = key.split('|');
+  const m = (f) => (amp && amp[f]) ? SUP : round(c[f]);
   popRows.push([year, esc(lvl), esc(id), esc(st), esc(ab),
-    round(c.n), round(c.n_hiso), round(c.m2), round(c.m3), round(c.m4), round(c.m5), round(c.dead)]);
+    round(c.n), round(c.n_hiso), m('m2'), m('m3'), m('m4'), m('m5'), amp ? SUP : round(c.dead)]);
   kept.pop++;
 }
 batchInsert('fact_pop',
   ['year','geo_level','geo_id','status','age_band','n','n_hiso','n_multi2','n_multi3','n_multi4','n_multi5','n_deceased'],
   popRows);
 
-// fact_disease — complementary suppression
+// fact_disease — complementary suppression (+ secondary ระดับอำเภอ)
 const disRows = [];
 for (const [key, c] of disMap) {
-  if (c.n_pop < K) { continue; }
+  const amp = popSup.get(key);
+  if (amp ? amp.row : c.n_pop < K) { continue; }
   const [year, lvl, id, st, ab] = key.split('|');
   for (const icd of ICD) {
     const cases = c.cases[icd] || 0;
-    if (cases < K || (c.n_pop - cases) < K) { dropped.dis++; continue; }
+    const sup = amp ? disSup.has(`${key}|${icd}`) : (cases < K || (c.n_pop - cases) < K);
+    if (sup) { dropped.dis++; continue; }
     disRows.push([year, esc(lvl), esc(id), esc(st), esc(ab), esc(icd), round(c.n_pop), round(cases)]);
     kept.dis++;
   }
@@ -275,8 +345,8 @@ batchInsert('fact_mortality_year', ['geo_level','geo_id','death_year','n_deaths'
 
 // dim_province
 const provRows = Object.entries(PROVINCE_REGION)
-  .map(([p, r]) => [esc(p), r, esc(REGION_NAME[r])]);
-batchInsert('dim_province', ['province','region_id','region_name'], provRows);
+  .map(([p, r]) => [esc(p), r, esc(REGION_NAME[r]), PROVINCE_SANGHA[p], esc(SANGHA_NAME[PROVINCE_SANGHA[p]])]);
+batchInsert('dim_province', ['province','region_id','region_name','sangha_id','sangha_name'], provRows);
 
 // dim_temple (เฉพาะ >= MIN_TEMPLE_N)
 const templeRows = [];
@@ -297,6 +367,10 @@ const meta = {
   min_temple_n: String(MIN_TEMPLE_N),
   grain: 'aggregate cube (no individual records)',
   suppression: `cell ที่ n<${K} ถูกตัด; disease ใช้ complementary suppression; นับที่เหลือปัดเป็นพหุคูณของ ${ROUND}`,
+  suppression_amphur: `ระดับอำเภอ: ไม่แยกสถานะ, ไม่มีมรณภาพ, ป่วยร่วม/โรคตัดเมื่อนับหรือส่วนที่เหลือ <${K} (เก็บเป็น -1), ` +
+    `secondary suppression เมื่อจังหวัดมีอำเภอถูกตัดเพียง 1 อำเภอ (ตัดเพิ่ม ${secondaryCount} ช่อง)`,
+  sangha_source: 'ภาคสงฆ์ฝ่ายมหานิกาย 18 ภาค ตามกฎมหาเถรสมาคม ฉบับที่ 14 (พ.ศ. 2535) — ที่มาตาราง: วิกิพีเดีย "เจ้าคณะภาค"',
+  geo_basis: 'พื้นที่ = จังหวัด/อำเภอของวัดที่พำนักปัจจุบัน (affiliation) ไม่ใช่วัดต้นสังกัด',
   note_parent_child: 'ค่าที่ระดับ parent คำนวณจากข้อมูลเต็มก่อน suppression — ไม่เท่ากับผลรวมของ children',
   rows_fact_pop: String(kept.pop),
   rows_fact_disease: String(kept.dis),
@@ -320,6 +394,7 @@ console.log(`  fact_pop:              ${kept.pop.toLocaleString()} แถว  (�
 console.log(`  fact_disease:          ${kept.dis.toLocaleString()} แถว  (ตัดทิ้ง cell เล็ก: ${dropped.dis.toLocaleString()})`);
 console.log(`  fact_ordination:       ${kept.ord.toLocaleString()} แถว  (ตัดทิ้ง: ${dropped.ord.toLocaleString()})`);
 console.log(`  fact_mortality_year:   ${kept.mort.toLocaleString()} แถว`);
+console.log(`  secondary suppression อำเภอ: ${secondaryCount.toLocaleString()} ช่อง`);
 console.log(`  dim_temple (>=${MIN_TEMPLE_N}):     ${templeRows.length.toLocaleString()} แถว`);
 console.log(`  dim_province:          ${provRows.length} แถว`);
 console.log(`  ขนาดไฟล์:              ${(fs.statSync(outFile).size / 1024).toFixed(0)} KB`);
